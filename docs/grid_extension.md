@@ -32,7 +32,7 @@ Once loaded, it adds:
 | What                                   | Name                                                                                         |
 |----------------------------------------|----------------------------------------------------------------------------------------------|
 | Tools                                  | `describe_element_creation`, `create_network_element`, `create_network_elements`, `remove_network_elements`, `modify_network_topology` |
-| Skill (resource and prompt)            | `grid-extension` (`skills://skills/grid-extension`)                                          |
+| Skill (resources and prompt)           | `pypowsybl-grid-extension` (`skill://pypowsybl-grid-extension/SKILL.md` and its `_manifest`) |
 | Admin route (token-protected)          | `GET /admin/creation-coverage` (see [monitoring.md](monitoring.md))               |
 
 ---
@@ -87,7 +87,8 @@ removed element no longer exists in the network at all.
 |---------------------------|----------------------------------------------------------------------------------------------------------|
 | `modify_network_topology` | Couple two busbars, insert a substation on a line, tap a line into another, replace a tee point, or revert a cut or a tap. |
 
-One tool for pypowsybl's six topology modifications, named after them; the description lists each with its attributes.
+One tool for pypowsybl's six topology modifications, named after them; the description lists each with its required
+attributes, and a rejected call's hint gives the optional ones.
 Before pypowsybl is called, the server checks what it would otherwise accept and get wrong: a position along the line
 between 0 and 100 %, a busbar at the line's nominal voltage (a line cannot change voltage), lines and busbars that
 exist, and the ids pypowsybl would derive for what it creates are free (on most of them pypowsybl fails, when taken,

@@ -14,8 +14,8 @@
     background.
 
 ``register_plugin_resources``
-    The ``grid-extension`` skill, as a resource and a prompt, under the same URI
-    scheme as the host's own skills.
+    The ``pypowsybl-grid-extension`` skill, published like the host's own skills
+    (``skill://`` resources with a ``_manifest``, and a prompt).
 """
 
 import os
@@ -23,8 +23,6 @@ from pathlib import Path
 
 from cachetools import TTLCache
 from mcp.server.mcpserver import MCPServer
-from mcp.server.mcpserver.prompts import Prompt
-from mcp.server.mcpserver.resources import FileResource
 from starlette.requests import Request
 from starlette.responses import JSONResponse
 
@@ -33,8 +31,10 @@ from pypowsybl_mcp.plugins.grid_extension.creation import drift
 from pypowsybl_mcp.plugins.grid_extension.creation_tools import register_creation_tools
 from pypowsybl_mcp.plugins.grid_extension.removal_tools import register_removal_tools
 from pypowsybl_mcp.plugins.grid_extension.topology_tools import register_topology_tools
+from pypowsybl_mcp.utils.skills import register_skill
 
-SKILL_PATH = Path(__file__).parent / "skills" / "grid-extension.md"
+SKILL_DIR = Path(__file__).parent / "skills" / "pypowsybl-grid-extension"
+SKILL_PATH = SKILL_DIR / "SKILL.md"
 
 
 #: compares the accepted values with powsybl-core's enums online; on unless
@@ -67,31 +67,5 @@ def register_plugin_tools(mcp: MCPServer, pypowsybl_proxies: TTLCache) -> None:
         return JSONResponse(drift.LAST_REPORT or drift.startup_check(apply=False))
 
 
-def _skill_description(path: Path) -> str:
-    """The description field of a skill's YAML frontmatter."""
-    lines = path.read_text().splitlines()
-    if lines and lines[0].strip() == "---":
-        for line in lines[1:]:
-            if line.strip() == "---":
-                break
-            if line.startswith("description:"):
-                return line.removeprefix("description:").strip()
-    return f"Instructions from the '{path.stem}' skill"
-
-
 def register_plugin_resources(mcp: MCPServer, pypowsybl_proxies: TTLCache) -> None:
-    description = _skill_description(SKILL_PATH)
-    mcp.add_resource(
-        FileResource(
-            uri=f"skills://skills/{SKILL_PATH.stem}",
-            path=SKILL_PATH.resolve(),
-            name=SKILL_PATH.stem,
-            description=description,
-            mime_type="text/markdown",
-        )
-    )
-    mcp.add_prompt(
-        Prompt.from_function(
-            SKILL_PATH.read_text, name=SKILL_PATH.stem, description=description
-        )
-    )
+    register_skill(mcp, SKILL_DIR)

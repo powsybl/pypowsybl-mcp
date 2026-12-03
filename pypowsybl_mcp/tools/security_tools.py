@@ -380,143 +380,37 @@ class SecurityTools(PyPowsyblTool):
         ctx: Context = None,  # MCPServer injects this
     ) -> str:
         """
-        Execute N-1 security analysis to evaluate network robustness under contingencies.
-
-        Security analysis assesses whether the power system can withstand the loss of
-        any single element (N-1 criterion) without violating operational limits. This is
-        critical for ensuring reliable grid operation.
-
-        IMPORTANT: Before running a security analysis, always call get_loadflow_provider_info to
-        verify that the current session provider is the one you intend to use. If it is
-        not, use set_loadflow_provider to change it, then call get_loadflow_provider_info
-        again to confirm the change.
-
-        **Important**: Load flow must be successfully completed before running security analysis.
-        Use run_loadflow() first.
-
-        To list the lines overloaded after an N-1 event in a single call, pass the
-        contingencies on the lines and ask for current violations only:
-
-            run_security_analysis(
-                network_id,
-                auto_contingencies={"element_type": "line", "min_nominal_voltage": 63.0},
-                limit_type="CURRENT",
-                top_violations=20,
-            )
-
-        The answer then holds a ready table in "ranked_violations", already sorted
-        with the most loaded line first. Each line shows its loading and its
-        overload in percent (a line at 1300 A with a 1000 A limit is at 130 %, so
-        30 % over). If that table is empty but there are still many violations, the
-        problems are voltage ones, not overloads; look at "violation_types_breakdown"
-        to see what they are.
-
-        For pypowsybl security-analysis API details not exposed here (other
-        contingency types, monitored elements, result fields), call
-        get_online_resource(class_object='security') rather than relying on
-        prior knowledge, which may be outdated.
+        Run an AC N-1 security analysis: the N state, then each single-element
+        contingency, and report the limit violations. Uses pypowsybl's default
+        provider and parameters, not the session's. For the procedure, see the
+        pypowsybl-security-analysis skill.
 
         Args:
-            network_id (str, optional): Network to analyze. If None, uses current network. Default: None.
-            contingencies (list[dict] | str, optional): List of contingencies to analyze, or a JSON string
-                containing the same information. Each contingency is a dictionary with:
-                - element_id (str): Identifier of the network element to be tested (e.g., line, generator)
-                - contingency_id (str): Identifier for the contingency
-                Mutually exclusive with auto_contingencies. Default: None.
-            auto_contingencies (dict | str, optional): Compact filter to auto-build contingencies.
-                Format:
-                - element_type (str): line, generator, two_windings_transformer, hvdc_line
-                - min_nominal_voltage (float, optional): keep elements with nominal_v >= this (kV)
-                - max_nominal_voltage (float, optional): keep elements with nominal_v <= this (kV)
-                When both bounds are given, only elements with
-                min <= nominal_v <= max are kept (bounds inclusive). See
-                create_contingencies_list for the per-element-type voltage rules.
-                Mutually exclusive with contingencies. Default: None.
-            mode (str, optional): "summary" (default) or "detail". Summary is lightweight.
-            top_k (int, optional): Number of top violating contingencies returned in summary. Default: 10.
-            detail_limit (int, optional): Max number of contingencies returned in detail mode. Default: 25.
-            limit_type (str, optional): Keep only this kind of violation. One value,
-                or several separated by commas; the case does not matter. Usual ones:
-                "CURRENT" for line and transformer overloads, "HIGH_VOLTAGE",
-                "LOW_VOLTAGE". Default None keeps them all; use "CURRENT" for overloads.
-            top_violations (int, optional): How many lines to keep in the
-                "ranked_violations" table. Default: 20.
-            threshold_percent (float, optional): Keep only CURRENT (thermal)
-                violations loaded strictly above this percentage; voltage
-                violations are never affected by it. Applied consistently across
-                ranked_violations, the detail contingencies_with_violations,
-                top_violating_contingencies, post_contingency.total_violations and
-                the pre_contingency violations; only violation_types_breakdown /
-                all_violations_count stay the full, unfiltered census of the study.
-                NOTE: the security analysis reports an element only once it is
-                ALREADY over its limit, so every CURRENT violation is already above
-                100%. A threshold below 100 therefore keeps them all and CANNOT
-                reveal near-limit (sub-100%) branches — those never appear as
-                violations at all. Use >= 100 (e.g. 120) to isolate the serious
-                overloads; to find near-limit branches in the base state, use
-                check_current_violations. Default None keeps every violation.
-            return_as (str, optional): "inline" (default) puts the violations in the
-                answer, capped by top_violations and detail_limit. "artifact_json" /
-                "artifact_csv" writes every violation of every contingency to a
-                temporary file instead - one row per violation, carrying its
-                contingency_id - and returns a link to it next to the same counts.
-                Use it for a full N-1 study: the table runs into the thousands of
-                rows, and the file is fetched over plain HTTP by whoever needs the
-                data instead of being read out loud.
-            limit (int, optional): Max entries in contingencies_with_violations per page.
-            cursor (str | int, optional): Page offset for contingencies_with_violations.
+            network_id (str, optional): Default: the current network.
+            contingencies (list[dict] | str, optional): Named contingencies
+                [{"element_id", "contingency_id"}], or that list as JSON.
+            auto_contingencies (dict | str, optional): Instead, a filter:
+                {"element_type": "line" | "generator" | "two_windings_transformer"
+                | "hvdc_line", "min_nominal_voltage", "max_nominal_voltage"} (kV,
+                inclusive, as in create_contingencies_list).
+            mode (str): "summary" (default) or "detail" (adds
+                contingencies_with_violations, at most detail_limit, default 25).
+            top_k (int): Size of top_violating_contingencies. Default 10.
+            limit_type (str, optional): Kinds to keep, comma-separated:
+                "CURRENT", "HIGH_VOLTAGE", "LOW_VOLTAGE". Default: all.
+            top_violations (int): Rows of ranked_violations. Default 20.
+            threshold_percent (float, optional): Keep current violations loaded
+                above it. All are already above 100 %, so use 100 or more.
+            return_as (str): "inline" (default), or "artifact_csv" /
+                "artifact_json": every violation in a file, with a link.
+            limit, cursor: Pagination of contingencies_with_violations.
 
         Returns:
-            str: JSON formatted string containing:
-                - success (bool): Whether analysis completed successfully
-                - network_id (str): Network identifier
-                - pre_contingency (dict): Pre-contingency state and violations
-                - post_contingency (dict): Post-contingency summary — total_violations
-                  (count matching the active filters, i.e. above threshold_percent
-                  when set), violations_above_threshold (same count, named explicitly,
-                  present only when threshold_percent is set), and the full,
-                  unfiltered census (violation_types_breakdown, all_violations_count)
-                - ranked_violations (list): The violations of every contingency in one
-                  list, most loaded first, each with its loading and overload in percent;
-                  capped at top_violations. ranked_violations_truncated (bool) and hint
-                  are added when that cap cut the list
-                - top_violating_contingencies (list): Small ranked subset in summary mode
-                - contingencies_with_violations (list): Detailed violation information in detail mode
-                - error (str): Error message (if failed)
-                With return_as="artifact", ranked_violations and
-                contingencies_with_violations are replaced by:
-                - artifact (dict): url, format, row_count, columns, size_bytes, expires_at
-                - preview (list): the first few violation rows, to check the columns
-
-        Example Output:
-            {
-              "success": true,
-              "network_id": "ieee_14",
-              "pre_contingency": {
-                "status": "CONVERGED",
-                "violations": []
-              },
-              "post_contingency": {
-                "total_contingencies": 23,
-                "contingencies_with_violations": 3,
-                "total_violations": 7
-              },
-              "contingencies_with_violations": [
-                {
-                  "contingency_id": "LINE-5-7",
-                  "status": "CONVERGED",
-                  "violations": [
-                    {
-                      "subject_id": "LINE-5-7",
-                      "limit_type": "CURRENT",
-                      "limit": 100.0,
-                      "value": 105.3
-                    }
-                  ]
-                }
-              ],
-              "sample_contingencies": [...]
-            }
+            str: JSON with pre_contingency (N status, violations),
+            post_contingency (total_contingencies, contingencies_with_violations,
+            total_violations, violation_types_breakdown, all_violations_count),
+            ranked_violations (most loaded first, loading and overload in %),
+            and top_violating_contingencies or contingencies_with_violations.
         """
         try:
             proxy, network_id, network = self.resolve_network(ctx, network_id)
@@ -787,95 +681,29 @@ class SecurityTools(PyPowsyblTool):
         ctx: Context = None,  # MCPServer injects this
     ) -> str:
         """
-        Create a list of contingencies for security analysis based on network elements and filter criteria.
+        List single-element contingencies for run_security_analysis, filtered by
+        element type and nominal voltage.
 
-        This tool generates a list of contingencies compatible with the run_security_analysis tool.
-        It allows filtering elements by type and voltage level to focus security analysis on
-        specific parts of the network (e.g., all high-voltage lines above 225 kV).
+        Use it to preview or count a contingency set. To analyze it, pass the same
+        filter to run_security_analysis(auto_contingencies=...) rather than copying a
+        long list.
 
         Args:
-            network_id (str, optional): Network to query. If None, uses current network. Default: None.
-            element_type (str, optional): Type of elements to create contingencies for. Supported types:
-                - "line": Transmission lines (default)
-                - "generator": Generators
-                - "two_windings_transformer": Two-winding transformers ("transformer"
-                  on its own always means this one)
-                - "hvdc_line": HVDC lines
-                Default: "line".
-            min_nominal_voltage (float, optional): Minimum nominal voltage in kV to filter elements.
-                Only elements connected to voltage levels >= this value are included.
-                For lines/transformers, uses the higher voltage level of the two terminals.
-                For HVDC lines, uses the higher of the two converter stations'
-                voltage levels (the AC side, not the DC pole voltage).
-                Default: None (no minimum filter).
-            max_nominal_voltage (float, optional): Maximum nominal voltage in kV to filter elements.
-                Only elements connected to voltage levels <= this value are included.
-                For lines/transformers, uses the higher voltage level of the two terminals.
-                For HVDC lines, uses the higher of the two converter stations'
-                voltage levels (the AC side, not the DC pole voltage).
-                Default: None (no maximum filter).
-                When both bounds are given, only elements with
-                min_nominal_voltage <= nominal_v <= max_nominal_voltage are kept
-                (both bounds inclusive); omit either for a one-sided filter.
-            limit (int, optional): Max contingencies per page in the contingencies field.
-            cursor (str | int, optional): Page offset.
+            network_id (str, optional): Default: the current network.
+            element_type (str): "line" (default), "generator",
+                "two_windings_transformer" or "hvdc_line".
+            min_nominal_voltage, max_nominal_voltage (float, optional): Keep the
+                elements whose nominal voltage (kV) is within the bounds, both
+                inclusive. A line or transformer uses the higher of its two voltage
+                levels, an HVDC line the AC side of its converter stations, a
+                generator its own voltage level.
+            limit, cursor: Pagination of the contingencies.
 
         Returns:
-            str: JSON formatted string containing:
-                - success (bool): Whether operation completed successfully
-                - network_id (str): Network identifier
-                - element_type (str): Type of elements used
-                - filters_applied (dict): Filter criteria that were applied
-                - total_elements (int): Total number of elements of this type in network
-                - filtered_count (int): Number of elements after filtering
-                - contingencies (list): List of contingency dictionaries, each with:
-                    - element_id (str): Identifier of the network element
-                    - contingency_id (str): Identifier for the contingency (format: "{element_id}_contingency")
-                - error (str): Error message (if failed)
-
-        Example Output:
-            {
-              "success": true,
-              "network_id": "ieee_14",
-              "element_type": "line",
-              "filters_applied": {
-                "min_nominal_voltage": 220.0,
-                "max_nominal_voltage": null
-              },
-              "total_elements": 20,
-              "filtered_count": 8,
-              "contingencies": [
-                {"element_id": "LINE_1_2", "contingency_id": "LINE_1_2_contingency"},
-                {"element_id": "LINE_1_5", "contingency_id": "LINE_1_5_contingency"},
-                ...
-              ]
-            }
-
-        Example Usage:
-            # Get all lines as contingencies
-            contingencies = create_contingencies_list("ieee_14", "line")
-
-            # Get only high-voltage lines (>= 220 kV)
-            contingencies = create_contingencies_list("ieee_14", "line", min_nominal_voltage=220)
-
-            # Get only lines within a voltage band (63 kV <= V <= 225 kV)
-            contingencies = create_contingencies_list(
-                "ieee_14", "line", min_nominal_voltage=63, max_nominal_voltage=225
-            )
-
-            # Get all generators as contingencies
-            contingencies = create_contingencies_list("ieee_14", "generator")
-
-            # Use with run_security_analysis
-            result = create_contingencies_list("ieee_14", "line", min_nominal_voltage=220)
-            contingencies = json.loads(result)["contingencies"]
-            security_result = run_security_analysis("ieee_14", contingencies=contingencies)
-
-        Notes:
-            - The output is directly compatible with run_security_analysis contingencies parameter
-            - For lines and transformers, voltage filtering uses the maximum nominal voltage
-              of the two connected voltage levels
-            - Generators are filtered by their connected voltage level
+            str: JSON with element_type, filters_applied, total_elements,
+            filtered_count and contingencies [{element_id, contingency_id}]
+            (contingency_id is "<element_id>_contingency"), ready for the
+            contingencies argument of run_security_analysis.
         """
         try:
             _, network_id, network = self.resolve_network(ctx, network_id)

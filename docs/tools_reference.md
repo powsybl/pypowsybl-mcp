@@ -1,6 +1,8 @@
 ### Tools Reference
 
 This document lists all MCP tools exposed by the PyPowsybl MCP server, grouped by category.
+How to chain them for one task (a load flow, an N-1, a sensitivity study, a what-if in a variant) is in the
+server's skills: see [Skills and Server Instructions](../README.md#skills-and-server-instructions).
 
 ---
 

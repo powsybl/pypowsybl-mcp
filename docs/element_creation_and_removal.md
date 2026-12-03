@@ -57,7 +57,7 @@ When `network_id` is omitted, every tool works on the session's current network.
 | `pypowsybl_mcp/plugins/grid_extension/creation/enum_check.py`      | The enumerated values checked against pypowsybl: one example element per type, the Java enum behind each field, the reviewed exceptions. |
 | `scripts/creation_enums.py`                 | Compares the enumerated values with the powsybl-core enums of the bundled version, at upgrade time. |
 | `scripts/creation_coverage.py`              | Generates the coverage tables of `docs/grid_extension.md` and the snapshot.                    |
-| `pypowsybl_mcp/plugins/grid_extension/skills/grid-extension.md` | The skill teaching a model the workflows (connecting a datacenter, a site at another voltage). |
+| `pypowsybl_mcp/plugins/grid_extension/skills/pypowsybl-grid-extension/SKILL.md` | The skill teaching a model the workflows (connecting a datacenter, a site at another voltage). |
 
 ---
 
@@ -83,7 +83,7 @@ A name that is not creatable at all is refused with a message that says why:
 - an unknown name: *"No element type 'swtich' exists. Did you mean 'switch'?"*
 
 Element-type names are the pypowsybl `ElementType` members lowercased — the same vocabulary as
-`get_network_element_data` and the `element-types` skill.
+`get_network_element_data` and the `pypowsybl-element-types` skill.
 
 ---
 
@@ -738,7 +738,7 @@ script reports — and the order to do it in are on a page of their own: [upgrad
    result.
 4. Run `uv run python scripts/creation_coverage.py --write`: the type moves from "schema only" to
    "profiled" in `docs/grid_extension.md` and in the snapshot.
-5. If the type deserves it, extend the cheat sheet in `creation_tools.py` and the `grid-extension` skill.
+5. If the type deserves it, extend the cheat sheet in `creation_tools.py` and the `pypowsybl-grid-extension` skill.
 
 ---
 

@@ -72,50 +72,20 @@ class CreationTools(PyPowsyblTool):
         ctx: Context = None,  # MCPServer injects this
     ) -> str:
         """
-        List the element types that can be created, or describe one of them.
-
-        This is the reference for create_network_element(): what a given element
-        type needs, what it accepts, what the server fills in by itself, and what
-        the values mean. The field list comes from the installed pypowsybl, so it
-        is always the truth of the running version rather than documentation that
-        may have drifted.
+        List the element types create_network_element can create, or describe one:
+        its required and optional attributes (units, accepted values, defaults), the
+        attributes the server sets itself, how it connects, and the rules checked
+        before creation. Read from the installed pypowsybl.
 
         Args:
-            element_type (str, optional): Element type to describe, named like the
-                pypowsybl ElementType lowercased ("load", "two_windings_transformer",
-                "loading_limits"), the same vocabulary as
-                get_network_element_data(). Default: None, which lists every
-                creatable type with a one-line summary; types marked
-                "checked: schema only" have no profile (see
-                create_network_element()).
+            element_type (str, optional): E.g. "load", "two_windings_transformer",
+                "loading_limits". Default: every type with a one-line summary
+                ("checked: schema only" marks the types without a profile).
 
         Returns:
-            str: JSON with ``success``. With no element type, ``element_types``
-                (each with its summary) and ``usage``. For one element type, its
-                descriptor:
-                - summary, guidance: what it is for and how to choose values
-                - required: attributes without which the element cannot be created
-                - optional: everything else, with units, accepted values, defaults
-                  and the description pypowsybl gives them
-                - set_automatically: attributes the server derives; passing them
-                  is an error
-                - connection / attaches_to: how the element joins the network
-                - table_attribute: the rows a table-shaped attribute takes
-                  (the steps of a tap changer, the points of a capability curve)
-                - rules: the constraints checked before anything is created
-                - created_by: the pypowsybl call behind it
-                For a type that cannot be created: success false, errors
-                [{problem, hint}] (the hint lists the supported types) and a
-                one-line message.
-
-        Example:
-            describe_element_creation()            → the list of types
-            describe_element_creation("generator") → its attributes and rules
-
-        Related Tools:
-            - create_network_element(): Create one element
-            - create_network_elements(): Create several in one call
-            - remove_network_elements(): The inverse operation
+            str: JSON. The list: element_types and usage. One type: summary,
+            guidance, required, optional, set_automatically, connection /
+            attaches_to, table_attribute, rules and created_by.
         """
         try:
             descriptor = self.engine.describe(element_type)
@@ -140,87 +110,28 @@ class CreationTools(PyPowsyblTool):
         ctx: Context = None,  # MCPServer injects this
     ) -> str:
         """
-        Create one element of any type in a network.
-
-        One tool for every kind of element: the attributes a type takes come from
-        the installed pypowsybl, and the server adds what pypowsybl does not say --
-        which of them are required, their units and accepted values, and the
-        switching equipment a new element needs to be connected.
-
-        **Only create equipment when the user explicitly asked for it.** These are
-        long-term study tools (connection studies, network development), never a
-        way to fix a constraint, an overload or a non-convergent load flow on an
-        operational case.
+        Create one element of any type: substation, voltage level, load, generator,
+        line, transformer, limits, tap changer, ... Only when the user asked for new
+        equipment: these are long-term study tools, never a fix for a constraint or
+        a divergence. See the pypowsybl-grid-extension skill for the workflows.
 
         Args:
-            element_type (str): What to create, named like the pypowsybl ElementType
-                lowercased. Call describe_element_creation() for the full list.
-            attributes (dict): The attributes of the element, including its id.
-                Minimal sets of the most-used types:
+            element_type (str): The pypowsybl ElementType lowercased;
+                describe_element_creation() lists them and describes each.
+            attributes (dict): The element's attributes, its id included. Minimal
+                sets of the most-used types ([optional]):
                 {cheat_sheet}
-                Injections and branches attach to a **bus or busbar section**:
-                a busbar section id in a node/breaker voltage level (element_type
-                'busbar_section' in get_network_element_data), a configured bus of
-                the bus/breaker view in a bus/breaker one (element_type
-                'bus_from_bus_breaker_view') — never a bus of the bus view (the
-                "VL1_0"-style ids load-flow results report). The tool says
-                which ids would have worked if you pass the wrong kind.
-                Limits and tap changers attach to an element that already exists:
-                pass its id as element_id.
-            network_id (str, optional): Network to extend. If None, uses the current
-                network. Default: None.
+                Injections and branches attach to a busbar section (node/breaker
+                voltage level) or a configured bus of the bus/breaker view
+                (bus/breaker voltage level), never to a bus-view bus ("VL1_0").
+                Limits and tap changers name an existing element in element_id.
+            network_id (str, optional): Default: the current network.
 
         Returns:
-            str: JSON, with the same keys whatever the outcome:
-                - success: whether the element is in the network as requested
-                - network_id, element_type
-                - methods: the pypowsybl call(s) used
-                - created_ids: the new element; updated_ids: an existing element
-                  the call added to (limits, a tap changer, reactive limits)
-                - created_count
-                - connection_points: ids pypowsybl generated that later calls
-                  need (the buses or busbar sections of a new voltage level)
-                - notes: warnings that did not block the creation
-                - errors: [{problem, hint}] on a rejection, hint being the part of
-                  the descriptor that would have avoided it, so the call can be
-                  corrected without a further lookup
-                - message: one line saying what happened
-                - loadflow_invalidated: whether cached load-flow results were
-                  dropped (false when nothing reached the network)
-
-        Example Usage:
-            create_network_element("substation", {"id": "SUB_DC", "country": "FR"})
-            create_network_element("voltage_level",
-                {"id": "VL_DC", "substation_id": "SUB_DC", "nominal_v": 135.0,
-                 "low_voltage_limit": 128.0, "high_voltage_limit": 145.0})
-            create_network_element("load",
-                {"id": "DATACENTER", "bus_or_busbar_section_id": "VL_DC_1_1",
-                 "p0": 300.0, "q0": 60.0})
-            create_network_element("loading_limits",
-                {"element_id": "LINE_B4_DC", "permanent_limit": 800.0})
-
-        Notes:
-            - Cached load-flow results are cleared on success: re-run run_loadflow()
-            - A branch created without loading_limits can never be reported as
-              overloaded, and a transformer has no tap changer until one is created
-              on it
-            - Changes are in memory only: use export_network() to save them
-            - Types without a profile (bus, switch, busbar_section,
-              three_windings_transformer, areas)
-              are created from their pypowsybl schema only: no required
-              attributes, no switching equipment; give voltage_level_id with
-              bus_id or node as pypowsybl takes them
-            - The detailed DC model (dc_node, dc_line, dc_ground,
-              voltage_source_converter) is not offered: once one exists, no AC
-              load flow runs. Use vsc/lcc_converter_station and hvdc_line
-
-        Related Tools:
-            - describe_element_creation(): What a type needs, before calling
-            - create_network_elements(): A whole site in one call
-            - remove_network_elements(): Undo or retire what was created
-            - modify_network_topology(): Insert the new substation on an existing
-              line, or tap a line into it
-            - run_loadflow(): Compute the state of the extended network
+            str: JSON with success, created_ids, updated_ids, connection_points
+            (ids later calls need, e.g. a new voltage level's busbar sections),
+            notes, errors [{problem, hint}] (the hint says what the call needed)
+            and message.
         """
         try:
             proxy, network_id, network = self.resolve_network(ctx, network_id)
@@ -295,77 +206,27 @@ class CreationTools(PyPowsyblTool):
         ctx: Context = None,  # MCPServer injects this
     ) -> str:
         """
-        Create several elements in one call, in the order their dependencies need.
+        Create several elements in one call, e.g. a whole site: substation, voltage
+        levels, equipment, and the line connecting it. Items may come in any order:
+        containers are created before their content, elements before their limits
+        and tap changers. Only when the user asked for new equipment; see the
+        pypowsybl-grid-extension skill.
 
-        A new site is a substation, its voltage levels, the equipment inside and
-        the line that connects it — six or seven elements that only make sense
-        together. This creates them in one go: items may be listed in any order,
-        as the server sorts containers before what they contain and elements
-        before the limits and tap changers attached to them.
-
-        **Only create equipment when the user explicitly asked for it.** These are
-        long-term study tools, never a way to relieve a constraint on an
-        operational case.
+        Every item is checked against its schema before anything is created, so such
+        a mistake leaves the network untouched. A check that needs the network (an
+        id already taken, a missing connection point) stops the batch at that item.
 
         Args:
-            items (list[dict]): One object per element: the attributes accepted by
-                create_network_element(), plus "element_type" naming the kind.
-            network_id (str, optional): Network to extend. If None, uses the current
-                network. Default: None.
+            items (list[dict]): One per element: "element_type" plus the attributes
+                create_network_element takes. An item can use the connection points
+                a voltage level listed before it creates.
+            network_id (str, optional): Default: the current network.
 
         Returns:
-            str: JSON, with the same keys whatever the outcome:
-                - success: whether every item was applied
-                - network_id, created_ids, updated_ids, created_count,
-                  not_created_count
-                - items: one per item in the order they were applied, each with
-                  item (its position in 'items', from 1), element_type, id,
-                  status (created, updated, failed, not_attempted), methods,
-                  message, connection_points, notes, problem and hint
-                - stopped_at: the item that stopped the batch, or null
-                - errors: [{item, element_type, id, problem, hint}]: every item
-                  the pre-check rejected (then nothing was created), or the one
-                  that stopped the batch
-                - message: one line summing it up
-                - loadflow_invalidated: whether cached load-flow results were
-                  dropped
-
-        Example Usage:
-            create_network_elements([
-              {"element_type": "substation", "id": "SUB_DC", "country": "FR"},
-              {"element_type": "voltage_level", "id": "VL_DC",
-               "substation_id": "SUB_DC", "nominal_v": 135.0,
-               "low_voltage_limit": 128.0, "high_voltage_limit": 145.0},
-              {"element_type": "load", "id": "DATACENTER",
-               "bus_or_busbar_section_id": "VL_DC_1_1", "p0": 300.0, "q0": 60.0},
-              {"element_type": "line", "id": "LINE_B4_DC",
-               "bus_or_busbar_section_id_1": "B4",
-               "bus_or_busbar_section_id_2": "VL_DC_1_1", "r": 0.5, "x": 5.0},
-              {"element_type": "loading_limits", "element_id": "LINE_B4_DC",
-               "permanent_limit": 800.0},
-            ])
-
-        Notes:
-            - Every item is checked against its schema **before** anything is
-              created -- attribute names, required attributes, types, accepted
-              values, table rows and the rules that need no network (such as
-              min_p <= target_p <= max_p) -- and so is the batch itself: two items
-              creating elements with the same id are refused. Such a mistake
-              in the last item leaves the network untouched, and every such
-              mistake is reported at once
-            - Checks that need the network — an id already in the network, a connection
-              point that does not exist — can only run as each element is created,
-              so they stop the batch there; the report says how far it got and
-              what is already in the network
-            - The ids of connection points created by a voltage level are reported
-              as they are generated, and can be referenced by later items
-            - Cached load-flow results are cleared once something is created
-
-        Related Tools:
-            - describe_element_creation(): What each type needs
-            - create_network_element(): One element at a time
-            - remove_network_elements(): Undo a whole site, cascade included
-            - run_loadflow(): Compute the state of the extended network
+            str: JSON with success, created_ids, updated_ids, created_count,
+            not_created_count, items [{item, element_type, id, status (created,
+            updated, failed, not_attempted), message, connection_points, problem,
+            hint}], stopped_at, errors and message.
         """
         try:
             proxy, network_id, network = self.resolve_network(ctx, network_id)

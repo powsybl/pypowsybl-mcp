@@ -1,5 +1,5 @@
 ---
-name: remote-resource
+name: pypowsybl-remote-resource
 description: Fetch official pypowsybl API documentation on demand through the PyPowsybl MCP server. Use when you need details about a pypowsybl module or method (network, loadflow, security, sensitivity, rao, ...) — first to discover which methods a module exposes, then to read the detailed documentation of a specific method.
 ---
 

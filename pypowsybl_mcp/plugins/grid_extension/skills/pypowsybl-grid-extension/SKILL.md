@@ -1,5 +1,5 @@
 ---
-name: grid-extension
+name: pypowsybl-grid-extension
 description: How to add equipment to a network with create_network_element / create_network_elements (substations, voltage levels, loads, generators, batteries, shunts, SVCs, lines, transformers, HVDC links, operational limits, reactive limits, tap changers), how to remove it again with remove_network_elements, how to insert a substation on an existing line, tap a line or couple busbars with modify_network_topology, and how to run a connection study - for instance connecting a new datacenter to the grid. Use when asked to connect, add, attach or build a new load, new generation, storage, compensation, a new site, a line or a transformer, to rate a branch or add a tap changer, to remove, delete or retire an element, to cut a line into a new substation (loop-in / insertion), tap a line (tee connection), couple two busbars or undo those, or when a creation call answered that a bus or busbar section could not be used.
 ---
 

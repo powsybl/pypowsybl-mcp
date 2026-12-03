@@ -33,7 +33,7 @@ is a safety net for deployments, not a substitute for the review below.
 1. **What `scripts/creation_enums.py` reports.** For each value pypowsybl added: offer it, by adding it to the
    profile's `enums` in `pypowsybl_mcp/plugins/grid_extension/creation/profiles.py`, or record it in `LEFT_OUT` in
    `creation/enum_check.py` with the reason it is not offered. For a workaround no longer needed (an SVC `OFF` mode,
-   a phase shifter `FIXED_TAP` mode), use the new value in the profile, its guidance and the `grid-extension` skill,
+   a phase shifter `FIXED_TAP` mode), use the new value in the profile, its guidance and the `pypowsybl-grid-extension` skill,
    and remove it from `WORKAROUNDS`.
 2. **Newly required attributes.** pypowsybl's metadata never says what is required, so a field that became mandatory
    is noticed only when a creation fails. Read the release notes, and add it to the profile's `required`.
@@ -107,6 +107,6 @@ through step 5). These are written by hand and should be reread:
 - the counts of [element_creation_and_removal.md](element_creation_and_removal.md) §3, its version-specific examples (§4, §15)
   and its `LEFT_OUT` list (§15);
 - the workaround comments in `profiles.py` (no `OFF` mode for an SVC, no `FIXED_TAP` mode for a phase shifter);
-- the version limits in the `grid-extension` skill (`pypowsybl_mcp/plugins/grid_extension/skills/grid-extension.md`);
+- the version limits in the `pypowsybl-grid-extension` skill (`pypowsybl_mcp/plugins/grid_extension/skills/pypowsybl-grid-extension/SKILL.md`);
 - the measurements in the `doc_mining.py` docstring;
 - the examples of [monitoring.md](monitoring.md), which show version numbers.
