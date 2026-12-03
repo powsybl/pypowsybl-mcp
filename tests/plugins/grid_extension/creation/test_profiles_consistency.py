@@ -199,7 +199,12 @@ def test_the_transformer_reactance_guidance_uses_the_side_2_base():
     t4_7 = transformer.loc["T4-7-1"]
     assert t4_7.x / (t4_7.rated_u2**2 / 100) == pytest.approx(0.20912, rel=1e-3)
 
-    skill = Path(grid_extension.__file__).parent / "skills" / "grid-extension.md"
+    skill = (
+        Path(grid_extension.__file__).parent
+        / "skills"
+        / "pypowsybl-grid-extension"
+        / "SKILL.md"
+    )
     for text in (PROFILES["two_windings_transformer"].guidance, skill.read_text()):
         assert "rated_u2^2" in text
         assert "rated_u1^2" not in text

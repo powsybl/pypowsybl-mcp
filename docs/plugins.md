@@ -96,7 +96,7 @@ name and `MCP_DISABLED_PLUGINS` turns them off like any other.
 
 | Plugin                                          | Entry point      | Provides                                                                  |
 |-------------------------------------------------|------------------|---------------------------------------------------------------------------|
-| [`grid_extension`](grid_extension.md)           | `grid_extension` | Element creation and removal (`describe_element_creation`, `create_network_element(s)`, `remove_network_elements`), the `grid-extension` skill and `/admin/creation-coverage`. |
+| [`grid_extension`](grid_extension.md)           | `grid_extension` | Element creation and removal (`describe_element_creation`, `create_network_element(s)`, `remove_network_elements`), the `pypowsybl-grid-extension` skill and `/admin/creation-coverage`. |
 
 **Active by default**: installing the server installs them, and it loads them at startup. A deployment that never
 builds equipment — a real-time study, say — turns the grid extension off with `MCP_DISABLED_PLUGINS=grid_extension`.

@@ -28,40 +28,19 @@ class CodeTools(PyPowsyblTool):
         ctx: Context = None,
     ) -> str:
         """
-        Generate a standalone Python script from a sequence of MCP tool actions.
-
-        Takes a list of MCP tool calls (tool names and parameters) and generates
-        executable Python code that performs the same operations directly using
-        PyPowsybl, without requiring the MCP server.
+        Turn a sequence of tool calls into a standalone pypowsybl Python script, which
+        runs without this server, and return a download link. Review the script
+        before using it.
 
         Args:
-            actions (str): A string describing a list of actions to convert to code. Each action references
-                - tool_name: Name of the MCP tool (e.g., "create_ieee_network")
-                - parameters: Parameters to pass to the tool
-            script_name (str, optional): Base name for the generated script. Default: "my_script.py"
+            actions (str): The calls in order, each naming its tool as
+                pypowsybl__<tool_name> with its parameters, e.g.
+                '1. pypowsybl__create_ieee_network {"network_type": "IEEE14",
+                "network_id": "n"} 2. pypowsybl__run_loadflow {"network_id": "n"}'.
+            script_name (str): File name. Default "my_script.py".
 
         Returns:
-            str: URL to download the generated Python script.
-
-        Example Usage:
-            actions = "
-                1. Appeler l'outil pypowsybl__create_ieee_network avec les paramètres : {"network_type":"IEEE14","network_id":"ieee_14_test","set_as_current":true}
-                2. Appeler l'outil pypowsybl__run_loadflow avec les paramètres : {"network_id":"ieee_14_test"}
-            ]"
-
-        Generated Script Features:
-            - Standalone executable Python code
-            - No MCP server dependency
-            - Error handling
-            - Result printing
-            - Can be customized after generation
-
-        Notes:
-            - Review and test generated code before production use
-            - Before writing any pypowsybl call whose exact signature or
-              parameters you are unsure of, look it up with
-              get_online_resource(class_object=...) instead of relying on prior
-              knowledge, which may be outdated.
+            str: The URL of the script.
         """
         logger.debug(f"Generating Python script from following actions:\n{actions}")
 

@@ -303,111 +303,31 @@ class RemovalTools(PyPowsyblTool):
         ctx: Context = None,  # MCPServer injects this
     ) -> str:
         """
-        Remove elements from a network, whatever their type.
+        Remove elements of any type from a network, by id. Only when the user asked
+        for it: never to make a violation, an overload or a divergence go away.
 
-        The inverse of the creation tools: it undoes an extension that turned out
-        not to work, retires equipment (a decommissioned plant, a dismantled
-        line), or builds a "without this element" variant of a case. One tool
-        covers every element type, because an id is all that is needed — the type
-        is read from the network and the right removal is applied:
-
-            - load, generator, line, transformer, shunt, SVC, dangling line,
-              converter station → removed **with their bay**, i.e. with the
-              breakers and disconnectors that attached them
-            - HVDC line → removed with its converter stations
-            - voltage level → removed with everything it contains, and with the
-              far end of its lines and transformers (needs cascade=True, unless
-              it holds no equipment: only its buses or busbar sections)
-            - substation → its voltage levels are removed first, then itself
-              (needs cascade=True, unless its voltage levels hold no equipment)
-            - switch, bus, busbar section → removed as is
-
-        This is different from set_line_status(), which only *opens* a branch and
-        keeps it in the network: an open branch still exists for a security
-        analysis, a removed one does not.
+        Each element goes the way its type needs: a feeder with its bay (breakers
+        and disconnectors), an HVDC line with its converter stations, a voltage
+        level or a substation with everything in it (only with cascade=True, unless
+        it holds no equipment), a switch, bus or busbar section alone. A removal
+        cannot be undone and changes every variant: reload the network to get it
+        back. Opening a line (set_line_status) is not removing it. Limits and tap
+        changers have no id of their own: create them again to change them. See the
+        pypowsybl-grid-extension skill.
 
         Args:
-            element_ids (list[str]): Ids of the elements to remove. They may mix
-                types, and be given in any order: feeders are removed before the
-                voltage levels and substations that contain them, so listing a
-                whole site works. An id that an earlier removal of the same call
-                already took down (an HVDC line's converter stations) counts as
-                removed. Unknown ids are reported, they do not abort the other
-                removals.
-            cascade (bool): Confirmation required to remove a voltage level or a
-                substation, because those take down every element they contain.
-                Not needed when they hold no equipment.
-                Default: False, which reports what *would* be removed instead of
-                doing it.
-            network_id (str, optional): Network to modify. If None, uses the
-                current network. Default: None.
+            element_ids (list[str]): Ids to remove, of any types, in any order.
+                Unknown ids are reported without stopping the others.
+            cascade (bool): Confirms removing a voltage level or a substation with
+                its content. Default False: report what would go instead.
+            network_id (str, optional): Default: the current network.
 
         Returns:
-            str: JSON, with the same keys whatever the outcome:
-                - success: whether every requested id was removed
-                - network_id, removed_ids, removed_count
-                - items: one per id, in the order they were processed, each with
-                  id, element_type, status (removed, refused, not_found,
-                  failed), methods (the pypowsybl calls), message, problem, and
-                  cascade: for a voltage level or a substation, what goes with
-                  it -- {inside: {type: count}, switches: n, beyond: {type: [ids]}}
-                - errors: [{id, problem}] for every id not removed
-                - message: one line summing it up
-                - loadflow_invalidated: whether cached load-flow results were
-                  dropped
-
-        Example Usage:
-            # Retire one generator
-            remove_network_elements(["B3-G"])
-            → items[0].message: "removed generator 'B3-G' with its bay(s)"
-
-            # Undo a whole datacenter connection, in any order
-            remove_network_elements(["LINE_B4_DC", "DATACENTER", "VL_DC",
-                                     "SUB_DC"], cascade=True)
-
-            # Ask first what a voltage level removal would cost
-            remove_network_elements(["VL_DC"])
-            → items[0].status: "refused", items[0].problem: "voltage level 'VL_DC'
-               not removed: removing it also removes 1 bus(es), 1 load(s); and
-               beyond it: 1 line(s) (LINE_B4_DC). Call again with cascade=True
-               to confirm", items[0].cascade: {"inside": {"bus": 1, "load": 1},
-               "switches": 0, "beyond": {"line": ["LINE_B4_DC"]}}
-
-        Notes:
-            - **Only remove equipment when the user explicitly asked for it.**
-              Never delete an element to make a violation, an overload or a
-              divergence disappear: use set_line_status() for an outage study
-              and report constraints as results
-            - **Limits, tap changers and reactive limits cannot be removed on
-              their own.** Their id is the id of the line, transformer or
-              generator they belong to, so removing it removes that whole
-              element. To change them, create them again with
-              create_network_element(): that replaces them. If the user asks to
-              remove one, say it cannot be done and offer that instead
-            - **Removal is not undoable**: the element is gone from the in-memory
-              network. Work on a clone (clone_variant() only isolates the state,
-              not the structure — duplicate_session() or reloading the file gives
-              back the original)
-            - Cached loadflow results are cleared: re-run run_loadflow()
-            - Removing an element can split the network into several connected
-              components, which usually shows up as a non-convergent loadflow
-            - Removing a bus or a switch of a live topology is accepted but can
-              disconnect equipment silently; prefer removing the equipment itself
-            - **An element named by a voltage angle limit is never removed**, nor
-              a voltage level or substation holding one, even with cascade=True:
-              pypowsybl cannot remove the limit, and every AC load flow would
-              then fail. The refusal names the limit
-            - Changes are in-memory only: use export_network() to save them
-
-        Related Tools:
-            - set_line_status(): Open a branch instead of deleting it (N-1 study)
-            - modify_network_topology(): Merge back a line cut at a substation or
-              tapped, rather than removing its halves
-            - create_network_element() / create_network_elements(): The inverse
-              operations
-            - get_network_element_data(): Find the exact ids to remove
-            - run_loadflow(): Recompute the state after removal
-            - export_network(): Save the reduced network
+            str: JSON with success, removed_ids, removed_count, items [{id,
+            element_type, status (removed, refused, not_found, failed), methods,
+            message, problem, cascade}], errors and message. A refused voltage
+            level or substation lists what would go in cascade: {inside, switches,
+            beyond}.
         """
         try:
             proxy, network_id, network = self.resolve_network(ctx, network_id)

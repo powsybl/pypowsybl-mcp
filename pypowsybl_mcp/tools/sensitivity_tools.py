@@ -78,44 +78,28 @@ class SensitivityTools(PyPowsyblTool):
         ctx: Context = None,
     ) -> str:
         """
-        Perform DC sensitivity analysis on a network.
-
-        DC sensitivity analysis computes the linear dependency of active power flows on branches
-        with respect to variables like active power injections (generators, loads) or phase shifters.
-        It is faster than AC analysis and suitable for large networks or screening.
-
-        Related Tools:
-        - Use `get_network_element_data(element_type='line', get_only_ids=True)` to find branches for `branches_ids`.
-        - Use `get_network_element_data(element_type='generator', get_only_ids=True)` or 'load' for `variables_ids`.
-        - Use `run_loadflow` with `dc=True` to check the initial state.
-        - Use `get_online_resource(class_object='sensitivity')` to look up the underlying
-          pypowsybl sensitivity API (zone/factor types, signatures) instead of relying on
-          prior knowledge.
-
-        Common Workflows:
-        1. Identify overloaded lines using `run_loadflow`.
-        2. Use `run_dc_sensitivity_analysis` to find which generators or loads most affect those lines.
-        3. Adjust those injections using `modify_network` to alleviate congestion.
+        Compute DC sensitivities of branch active power flows to injections (MW of
+        flow per MW), optionally after contingencies. Uses pypowsybl's default
+        load-flow parameters. To choose between the sensitivity tools, find the ids
+        and read the matrices, see the pypowsybl-sensitivity skill.
 
         Args:
-            branches_ids (list[str]): List of branch IDs for which flow sensitivity should be computed.
-            variables_ids (list[str]): List of variable IDs (e.g., 'LOAD', 'GEN', or specific element IDs).
-            network_id (str, optional): The ID of the network to analyze.
-            matrix_id (str, optional): The ID to name the sensitivity matrix. Defaults to "m".
-            distributed_slack (bool, optional): Whether to use distributed slack. Defaults to False.
-            zones (list[dict], optional): List of zone definitions. Each zone should be a dict with:
-                - "id" (str): Zone ID.
-                - "type" (str): Zone type ('country', 'empty', or 'glsk').
-                - "country" (str, optional): Country code (for 'country' type).
-                - "key_type" (str, optional): Zone key type ('GENERATOR_TARGET_P', 'GENERATOR_MAX_P', 'LOAD_P0').
-                - "injections" (list[str], optional): List of injection IDs to add to the zone.
-            contingencies (list[str], optional): List of element IDs for single-element contingencies.
-            limit (int, optional): Maximum rows per matrix (paginated JSON). None = full markdown.
-            cursor (str | int, optional): Page offset for matrix rows.
-            ctx (Context, optional): MCPServer context.
+            branches_ids (list[str]): Branches whose flow is monitored.
+            variables_ids (list[str]): Generator or load ids, or zone ids.
+            network_id (str, optional): Default: the current network.
+            matrix_id (str): Name of the matrix. Default "m".
+            distributed_slack (bool): Distribute the slack. Default False.
+            zones (list[dict], optional): Zones to use as variables: {"id",
+                "type": "country" | "empty", "country", "key_type":
+                "GENERATOR_TARGET_P" | "GENERATOR_MAX_P" | "LOAD_P0",
+                "injections": [ids]}.
+            contingencies (list[str], optional): Element ids, for the
+                post-contingency sensitivities.
+            limit, cursor: Paginated JSON. Without limit: markdown.
 
-        Example zones:
-            [{"id": "FR", "type": "country", "country": "FR"}]
+        Returns:
+            The reference matrix (base flows, MW) and the sensitivity matrix (one
+            row per variable, one column per branch).
         """
         try:
             _, network_id, network = self.resolve_network(ctx, network_id)
@@ -185,37 +169,19 @@ class SensitivityTools(PyPowsyblTool):
         ctx: Context = None,
     ) -> str:
         """
-        Perform AC sensitivity analysis on a network.
-
-        AC sensitivity analysis allows computing sensitivities of branch flows or bus voltages
-        with respect to injections or regulating equipments, taking into account reactive power
-        and voltage magnitudes. It is more accurate than DC analysis but computationally more expensive.
-
-        Related Tools:
-        - Use `get_network_element_data(element_type='bus', get_only_ids=True)` to find buses for `bus_voltage_factors`.
-        - Use `run_loadflow` to check the initial AC state.
-        - Use `get_online_resource(class_object='sensitivity')` to look up the underlying
-          pypowsybl sensitivity API (factor types, signatures) instead of relying on
-          prior knowledge.
-
-        Common Workflows:
-        1. Detect voltage violations using `check_voltage_violations`.
-        2. Use `run_ac_sensitivity_analysis` with `bus_voltage_factors` to identify which generators'
-           target voltages have the most influence on the violated buses.
-        3. Update generator setpoints using `modify_network` to resolve violations.
+        Compute AC sensitivities: branch active power flows to injections, and bus
+        voltages to the target voltage of regulating equipment. Slower than DC; use
+        it for voltage levers. Uses pypowsybl's default load-flow parameters. See
+        the pypowsybl-sensitivity skill.
 
         Args:
-            network_id (str, optional): The ID of the network to analyze.
-            branch_flow_factors (dict, optional): Dict specifying branch flow factors:
-                - "branches_ids" (list[str]): List of branch IDs.
-                - "variables_ids" (list[str]): List of variable IDs (e.g., 'LOAD', 'GEN').
-            bus_voltage_factors (dict, optional): Dict specifying bus voltage factors:
-                - "bus_ids" (list[str]): List of bus IDs.
-                - "target_voltage_ids" (list[str]): List of IDs for target voltage control (e.g., 'GEN').
-            matrix_id (str, optional): The ID to name the sensitivity matrix. Defaults to "m".
-            limit (int, optional): Maximum rows per matrix (paginated JSON). None = full markdown.
-            cursor (str | int, optional): Page offset.
-            ctx (Context, optional): MCPServer context.
+            network_id (str, optional): Default: the current network.
+            branch_flow_factors (dict, optional): {"branches_ids": [...],
+                "variables_ids": [...]}.
+            bus_voltage_factors (dict, optional): {"bus_ids": [...],
+                "target_voltage_ids": [...]}.
+            matrix_id (str): Name of the matrix. Default "m".
+            limit, cursor: Paginated JSON. Without limit: markdown.
         """
         try:
             _, network_id, network = self.resolve_network(ctx, network_id)
@@ -259,38 +225,18 @@ class SensitivityTools(PyPowsyblTool):
         ctx: Context = None,
     ) -> str:
         """
-        Compute Phase Shift Distribution Factors (PSDF).
-
-        PSDF measures the sensitivity of branch active power flows to changes in phase shifter angles.
-        This is essential for identifying which phase shifters can be used to control power flow
-        on specific branches.
-
-        Related Tools:
-        - To find phase shifter IDs for `phase_shifter_ids`, use
-          `get_network_element_data` (add `get_only_ids=True` for just the IDs)
-          with:
-          - `element_type='two_windings_transformer'`: lists the transformers
-            themselves (their IDs are what this tool expects). Not every
-            two-winding transformer is a phase shifter, so filter to those that
-            carry a phase tap changer.
-          - `element_type='phase_tap_changer'`: lists the phase tap changers,
-            indexed by their transformer ID — i.e. exactly the transformers that
-            *are* phase shifters. Use this index to keep only the relevant IDs
-            from the transformer list above.
-        - Use `modify_network` to apply the calculated angle changes.
-
-        Common Workflows:
-        1. Identify a congested branch.
-        2. Run `run_psdf_analysis` for that branch and all available phase shifters.
-        3. Determine the required angle adjustment on the most sensitive phase shifter to reduce the flow.
+        Compute PSDF: sensitivities of branch active power flows to phase-shifter
+        angles (MW per degree), to find which phase shifter relieves a branch. See
+        the pypowsybl-sensitivity skill.
 
         Args:
-            branches_ids (list[str]): List of branch IDs to monitor.
-            phase_shifter_ids (list[str]): List of phase shifter (transformer) IDs to vary.
-            network_id (str, optional): The ID of the network to analyze.
-            matrix_id (str, optional): The ID to name the sensitivity matrix. Defaults to "psdf".
-            limit (int, optional): Maximum rows per matrix. None = full markdown.
-            cursor (str | int, optional): Page offset.
+            branches_ids (list[str]): Branches whose flow is monitored.
+            phase_shifter_ids (list[str]): Ids of the transformers carrying a phase
+                tap changer; get_network_element_data(element_type=
+                "phase_tap_changer", get_only_ids=True) lists exactly those.
+            network_id (str, optional): Default: the current network.
+            matrix_id (str): Name of the matrix. Default "psdf".
+            limit, cursor: Paginated JSON. Without limit: markdown.
         """
         try:
             _, network_id, network = self.resolve_network(ctx, network_id)
@@ -323,27 +269,16 @@ class SensitivityTools(PyPowsyblTool):
         ctx: Context = None,
     ) -> str:
         """
-        Compute HVDC active power sensitivity (DCDF).
-
-        DCDF measures the sensitivity of branch active power flows to changes in HVDC active power set points.
-        It helps in understanding how HVDC links can be used for congestion management in the AC network.
-
-        Related Tools:
-        - Use `get_network_element_data(element_type='hvdc_line', get_only_ids=True)` to find HVDC lines.
-        - Use `modify_network` to adjust HVDC power set points.
-
-        Common Workflows:
-        1. Identify congestion in the AC grid.
-        2. Run `run_dcdf_analysis` to see how adjusting HVDC link power would redistribute the AC flows.
-        3. Re-dispatch HVDC links accordingly.
+        Compute DCDF: sensitivities of branch active power flows to HVDC setpoints
+        (MW per MW), to see how HVDC links redistribute AC flows. See the
+        pypowsybl-sensitivity skill.
 
         Args:
-            branches_ids (list[str]): List of branch IDs to monitor.
-            hvdc_line_ids (list[str]): List of HVDC line IDs to vary.
-            network_id (str, optional): The ID of the network to analyze.
-            matrix_id (str, optional): The ID to name the sensitivity matrix. Defaults to "dcdf".
-            limit (int, optional): Maximum rows per matrix. None = full markdown.
-            cursor (str | int, optional): Page offset.
+            branches_ids (list[str]): Branches whose flow is monitored.
+            hvdc_line_ids (list[str]): HVDC lines whose setpoint varies.
+            network_id (str, optional): Default: the current network.
+            matrix_id (str): Name of the matrix. Default "dcdf".
+            limit, cursor: Paginated JSON. Without limit: markdown.
         """
         try:
             _, network_id, network = self.resolve_network(ctx, network_id)
@@ -377,35 +312,19 @@ class SensitivityTools(PyPowsyblTool):
         ctx: Context = None,
     ) -> str:
         """
-        Compute Power Transfer Distribution Factors (PTDF) between two zones.
-
-        PTDF measures the sensitivity of branch active power flows to a power transfer from
-        a source zone to a target zone. This is typically used in cross-border capacity
-        calculations or to assess the impact of large-scale power exchanges.
-
-        Related Tools:
-        - Use `list_networks` to see available networks that might have predefined zones.
-        - Use `run_dc_sensitivity_analysis` for more granular (element-level) sensitivities.
-
-        Common Workflows:
-        1. Define two zones (e.g., "Country A" and "Country B").
-        2. Run `run_ptdf_analysis` to find the "critical branches" for a transfer between these zones.
-        3. Use the results to determine the maximum safe transfer capacity (NTC).
+        Compute PTDF: sensitivities of branch active power flows to a transfer from
+        a source zone to a target zone (MW per MW), e.g. for cross-border capacity.
+        DC, without distributed slack. See the pypowsybl-sensitivity skill.
 
         Args:
-            branches_ids (list[str]): List of branch IDs to monitor.
-            source_zone (str | dict): Source zone ID or definition.
-            target_zone (str | dict): Target zone ID or definition.
-            network_id (str, optional): The ID of the network to analyze.
-            matrix_id (str, optional): The ID to name the sensitivity matrix. Defaults to "ptdf".
-            limit (int, optional): Maximum rows per matrix. None = full markdown.
-            cursor (str | int, optional): Page offset.
-
-        Zone definition (dict):
-            - "id" (str): Zone ID.
-            - "type" (str): 'country' or 'empty'.
-            - "country" (str, optional): Country code for 'country' type.
-            - "key_type" (str, optional): 'GENERATOR_TARGET_P', 'GENERATOR_MAX_P', 'LOAD_P0'.
+            branches_ids (list[str]): Branches whose flow is monitored.
+            source_zone, target_zone (dict | str): {"id", "type": "country",
+                "country": ISO code, "key_type": "GENERATOR_TARGET_P" (default) |
+                "GENERATOR_MAX_P" | "LOAD_P0"}. A bare string makes an empty zone,
+                with no injection.
+            network_id (str, optional): Default: the current network.
+            matrix_id (str): Name of the matrix. Default "ptdf".
+            limit, cursor: Paginated JSON. Without limit: markdown.
         """
         try:
             _, network_id, network = self.resolve_network(ctx, network_id)
@@ -463,37 +382,26 @@ class SensitivityTools(PyPowsyblTool):
         ctx: Context = None,
     ) -> str:
         """
-        Perform a custom sensitivity analysis by specifying function and variable types.
-
-        This tool provides maximum flexibility for advanced users to compute sensitivities
-        between any supported function types (outputs like branch flows, bus voltages, reactive power)
-        and variable types (inputs like active/reactive injections, tap positions).
-
-        Use Cases:
-        - Sensitivity of reactive power on a branch to a generator's target voltage.
-        - Sensitivity of bus voltage to a shunt compensator's status.
-
-        For the exact accepted values of `sensitivity_function_type` and
-        `sensitivity_variable_type` (the pypowsybl SensitivityFunctionType /
-        SensitivityVariableType enums), call
-        get_online_resource(class_object='sensitivity') rather than guessing
-        from prior knowledge.
+        Compute sensitivities for any pair of pypowsybl function and variable types,
+        e.g. a branch's reactive flow to a generator's target voltage. Fetch the
+        accepted values with get_online_resource(class_object="sensitivity") rather
+        than guessing. See the pypowsybl-sensitivity skill.
 
         Args:
-            functions_ids (list[str]): List of element IDs for the sensitivity functions.
-            variables_ids (list[str]): List of element IDs for the sensitivity variables.
-            sensitivity_function_type (str): E.g., 'BRANCH_ACTIVE_POWER_2', 'BUS_VOLTAGE_MAGNITUDE',
-                                             'BRANCH_REACTIVE_POWER_1'.
-            sensitivity_variable_type (str): E.g., 'INJECTION_ACTIVE_POWER', 'INJECTION_REACTIVE_POWER',
-                                             'GENERATOR_TARGET_P', 'AUTO_DETECT'.
-            network_id (str, optional): The ID of the network to analyze.
-            matrix_id (str, optional): The ID to name the sensitivity matrix.
-            ac (bool, optional): Use AC analysis if True, DC if False.
-            contingencies (list[str], optional): List of element IDs for single-element
-                contingencies. When provided, results include post-contingency sensitivities
-                in addition to the pre-contingency (N) state.
-            limit (int, optional): Maximum rows per matrix. None = full markdown.
-            cursor (str | int, optional): Page offset.
+            functions_ids (list[str]): Elements whose output is measured.
+            variables_ids (list[str]): Elements whose input varies.
+            sensitivity_function_type (str): A SensitivityFunctionType, e.g.
+                "BRANCH_ACTIVE_POWER_2", "BUS_VOLTAGE_MAGNITUDE",
+                "BRANCH_REACTIVE_POWER_1".
+            sensitivity_variable_type (str): A SensitivityVariableType, e.g.
+                "INJECTION_ACTIVE_POWER", "INJECTION_REACTIVE_POWER". Default
+                "AUTO_DETECT".
+            network_id (str, optional): Default: the current network.
+            matrix_id (str): Name of the matrix. Default "custom".
+            ac (bool): AC if True, DC if False (default).
+            contingencies (list[str], optional): Element ids, for the
+                post-contingency sensitivities next to the N ones.
+            limit, cursor: Paginated JSON. Without limit: markdown.
         """
         try:
             _, network_id, network = self.resolve_network(ctx, network_id)

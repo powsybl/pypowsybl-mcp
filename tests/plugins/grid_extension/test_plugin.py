@@ -83,8 +83,14 @@ async def test_the_skill_is_a_resource_and_a_prompt(proxies):
     plugin.register_plugin_resources(mcp, proxies)
 
     resources = {str(item.uri) for item in await mcp.list_resources()}
-    assert "skills://skills/grid-extension" in resources
-    assert "grid-extension" in {item.name for item in await mcp.list_prompts()}
+    assert {
+        "skill://pypowsybl-grid-extension/SKILL.md",
+        "skill://pypowsybl-grid-extension/_manifest",
+        "skills://skills/pypowsybl-grid-extension",
+    } <= resources
+    assert "pypowsybl-grid-extension" in {
+        item.name for item in await mcp.list_prompts()
+    }
 
 
 @pytest.mark.parametrize(

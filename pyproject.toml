@@ -5,7 +5,7 @@
 #  SPDX-License-Identifier: MPL-2.0
 
 [build-system]
-requires = ["setuptools>=61"]
+requires = ["setuptools>=62.3"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -85,7 +85,7 @@ exclude = ["data*", "logs*", "tests*", "docs*"]
 [tool.setuptools.package-data]
 pypowsybl_mcp = [
     "config/*.toml",
-    "skills/*.md",
-    "plugins/grid_extension/skills/*.md",
+    "skills/**/*",
+    "plugins/grid_extension/skills/**/*",
     "plugins/grid_extension/creation/*.json",
 ]

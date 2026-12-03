@@ -254,7 +254,47 @@ version (`2026-07-28` and later) are refused. See [Sessions & State](docs/mcp_se
 - `Export the current network and give me the download link.`
 - `Generate a Python script that reproduces the current study.`
 
-## API Documentation Skill
+## Skills and Server Instructions
+
+Tool descriptions stay short: what a tool does, when to use it, and its arguments. The procedures that drive several
+tools for one task live in skills, in the [Agent Skills](https://agentskills.io/specification) layout that Claude and
+pydantic-ai read: one directory per skill, `pypowsybl_mcp/skills/<name>/SKILL.md`, with `name` (the directory name)
+and `description` frontmatter:
+
+| Skill                         | What it covers                                                                                       |
+|-------------------------------|------------------------------------------------------------------------------------------------------|
+| `pypowsybl-loadflow`          | Provider and parameter check, AC/DC run, non-convergence, server-side reading of overloads and voltages |
+| `pypowsybl-security-analysis` | Contingency set, filters, reading `post_contingency` and `ranked_violations`, drill-down in a variant |
+| `pypowsybl-sensitivity`       | Choosing between DC/AC sensitivity, PTDF, PSDF, DCDF and the custom analysis, ids, zones, matrices   |
+| `pypowsybl-variants`          | What-if studies in a cloned variant, what a variant does not isolate, `compare_variants`              |
+| `pypowsybl-element-types`     | Naming element types (`element_type` arguments)                                                      |
+| `pypowsybl-remote-resource`   | Fetching the pypowsybl API documentation                                                             |
+| `pypowsybl-grid-extension`    | Creating and removing equipment, topology changes (from the `grid_extension` plugin)                 |
+
+Each skill is exposed in two ways:
+
+- **MCP resources**, listed by `resources/list` and readable by any client supporting `resources/read`, following the
+  convention FastMCP clients read (`list_skill_resources()`, `read_skill()`):
+  - `skill://<name>/SKILL.md`, the skill, with its description as the resource description;
+  - `skill://<name>/_manifest`, JSON listing each file of the skill with its size and SHA-256 hash
+    (`{"skill": "<name>", "files": [{"path": "SKILL.md", "size": 1234, "hash": "sha256:<hex>"}]}`), so a client can
+    tell whether its cached copy is current without downloading the skill;
+  - `skill://<name>/<path>` for each other file of the skill (e.g. `references/policy.md`).
+
+  The files are read once at startup and served from memory, so what a client reads always matches the manifest.
+  `skills://skills/<name>`, the earlier URI of `SKILL.md`, is kept for one release.
+- **MCP prompt** named after the skill. Clients like Claude Code surface it as a slash command (e.g.
+  `/mcp__<server-name>__pypowsybl-remote-resource`) to inject the instructions into the conversation.
+
+For agents with native skill support, copy a skill directory as it is: to `.claude/skills/` in your project (or
+`~/.claude/skills/` for all projects) for Claude Code, or to a directory a pydantic-ai `Skills` capability reads
+(`.agents/skills/` by default). The agent then triggers it on its own.
+
+The few rules that hold for every tool (the current network and working variant, load-flow invalidation after an
+edit, `InitialState` as the default variant of reads, server-side filtering, where the skills are) are sent as the
+server's MCP `instructions` at initialization (`SERVER_INSTRUCTIONS` in `pypowsybl_mcp/server.py`).
+
+### API Documentation Skill
 
 The server can fetch official pypowsybl API documentation on demand with two tools that both return the
 markdown directly in a `content` field (so any agent can use them, even one that cannot issue
@@ -266,25 +306,15 @@ markdown directly in a `content` field (so any agent can use them, even one that
   name (e.g. `network`) and an empty `method_name` to list the module's methods, then with a specific
   `method_name` to get its detailed documentation.
 
-The recommended workflow is: try `read_resource` first, and fall back to `get_online_resource` only on a
-cache miss. Pages are cached per session under the ids `{class_object}` (module page) and
+The recommended workflow is: fetch a page with `get_online_resource`, and use `read_resource` only to read
+again a page already fetched in the session. Pages are cached per session under the ids `{class_object}` (module page) and
 `{class_object}-{method_name}` (method page), also reachable as `resources://temp/{id}` for clients that do
 support `resources/read`.
 
-The workflow instructions live in [`pypowsybl_mcp/skills/remote-resource.md`](pypowsybl_mcp/skills/remote-resource.md)
-and are exposed in three ways so any agent can use them:
-
-- **Tool description** — the `get_online_resource` tool description embeds the workflow, so agents without
-  skill or prompt support can use it out of the box.
-- **MCP prompt** — each skill file is registered as an MCP prompt. Clients like Claude Code surface it as a
-  slash command (e.g. `/mcp__<server-name>__remote-resource`) to inject the instructions into the conversation.
-- **MCP resource** — each skill file is also listed as a resource at `skills://skills/remote-resource`,
-  readable by any client supporting `resources/read`.
-
-For agents with native skill support (Claude Code, Claude Desktop), the file is written in the
-[Agent Skills](https://code.claude.com/docs/en/skills) format: copy it to
-`.claude/skills/remote-resource/SKILL.md` in your project (or `~/.claude/skills/` for all projects) and the
-agent will trigger it automatically whenever pypowsybl API details are needed.
+The workflow instructions live in the `pypowsybl-remote-resource` skill
+([`pypowsybl_mcp/skills/pypowsybl-remote-resource/SKILL.md`](pypowsybl_mcp/skills/pypowsybl-remote-resource/SKILL.md)); the `get_online_resource`
+description keeps the rule that matters on every call: answer pypowsybl API questions from the fetched documentation,
+not from memory.
 
 ## Contributing
 

@@ -1672,13 +1672,14 @@ async def test_modify_network_generator_target_v_success(network_tools, mock_ctx
         element_type="generator",
         element_id="g1",
         parameter="target_v",
-        value=1.02,
+        value=404.0,
         network_id="net1",
         ctx=mock_ctx,
     )
 
-    assert "Updated generator 'g1' target_v to 1.02 p.u." in result
-    mock_net.update_generators.assert_called_once_with(id=["g1"], target_v=[1.02])
+    # pypowsybl takes a generator's target voltage in kV
+    assert "Updated generator 'g1' target_v to 404.0 kV" in result
+    mock_net.update_generators.assert_called_once_with(id=["g1"], target_v=[404.0])
     assert "net1" not in proxy.loadflow_results
 
 

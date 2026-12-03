@@ -28,69 +28,16 @@ class VisualizationTools(PyPowsyblTool):
         ctx: Context = None,
     ) -> str:
         """
-        Generate a detailed single-line diagram (SLD) for a specific substation.
-
-        Creates a standard electrical single-line diagram showing the detailed topology
-        of a substation, including all equipment, bus configurations, and connections.
-        This is the detailed engineering view used for operations and planning.
+        Draw the single-line diagram of one substation (busbars, breakers and
+        disconnectors with their state, feeders, transformers; flows once a load
+        flow has run) and return a link to the SVG.
 
         Args:
-            network_id (str, optional): Network containing the substation. If None, uses
-                current network. Default: None.
-            substation_id (str): ID of the substation to diagram. Required. Use
-                get_network_info() to find available substation IDs.
+            network_id (str, optional): Default: the current network.
+            substation_id (str): Id of the substation (get_network_info lists them).
 
         Returns:
-            str: URL to the SVG image:
-                "http://localhost:9992/download/TOKEN/substation_diagram.svg"
-
-        Example Usage:
-            # First, get network info to find substation IDs
-            info = get_network_info("ieee_14")
-            # Then plot specific substation
-            diagram = plot_substation_single_line_diagram("ieee_14", "S1")
-
-        Diagram Shows:
-            - Bus bars and bus sections
-            - Circuit breakers and disconnectors
-            - Transformers with tap positions
-            - Generators and their connections
-            - Loads and their connections
-            - Line connections and bay arrangements
-            - Equipment status (open/closed)
-            - Current flow directions (if loadflow run)
-            - Voltage levels and ratings
-
-        Standard Symbols:
-            - Uses IEEE/IEC standard electrical symbols
-            - Color coding for voltage levels
-            - Status indication for switching devices
-
-        Notes:
-            - Requires valid substation_id from the network
-            - More detailed than network-wide visualization
-            - Essential for understanding substation topology
-            - Used by operators for switching procedures
-            - Useful for protection and control engineering
-
-        Performance:
-            - Fast generation (<1s) even for complex substations
-            - Image size typically 200-500KB
-
-        Common Errors:
-            - "Substation ID is required": Must provide substation_id parameter
-            - "Substation not found": Invalid substation_id for this network
-
-        Related Tools:
-            - visualize_network(): Full network topology view
-            - get_network_info(): Find available substation IDs
-
-        Use Cases:
-            - Detailed substation analysis
-            - Switching procedure planning
-            - Protection scheme documentation
-            - Training and education
-            - Engineering design validation
+            str: The URL of the SVG image.
         """
         session_id = get_session_id(ctx)
 
@@ -147,50 +94,15 @@ class VisualizationTools(PyPowsyblTool):
         self, network_id: str | None = None, ctx: Context = None
     ) -> str:
         """
-        Generate a visual network diagram showing the topology and key components.
-
-        Creates a graphical representation of the power system network including buses,
-        generators, loads, transmission lines, and transformers. Returns a URL pointing
-        to an SVG image that can be displayed in compatible interfaces.
+        Draw the network-area diagram of a whole network (voltage levels and the
+        branches between them) and return a link to the SVG. On a large network it is
+        dense: for one substation, use plot_substation_single_line_diagram.
 
         Args:
-            network_id (str, optional): Network to visualize. If None, uses current network. Default: None.
+            network_id (str, optional): Default: the current network.
 
         Returns:
-            str: URL to the SVG image:
-                "http://localhost:9992/download/TOKEN/network_visualization.svg"
-
-        Example Usage:
-            result = visualize_network("ieee_14")
-            # Result can be displayed directly in web interfaces or saved to file
-
-        Visualization Includes:
-            - Network topology and connectivity
-            - Buses/substations (nodes)
-            - Generators (with capacity indicators)
-            - Loads (with demand indicators)
-            - Transmission lines and transformers
-            - Voltage levels (color-coded if loadflow has been run)
-
-        Notes:
-            - Image size depends on network complexity
-            - Color coding shows voltage magnitudes if loadflow results exist
-            - For large networks (100+ buses), diagram may be complex
-            - Use plot_substation_single_line_diagram() for detailed substation views
-
-        Performance:
-            - Generation time: <1s for small networks, up to several seconds for large ones
-            - Image typically 500KB-2MB depending on network size
-
-        Related Tools:
-            - plot_substation_single_line_diagram(): Detailed view of individual substations
-            - get_network_info(): Get network statistics before visualizing
-
-        Common Uses:
-            - Verify network topology after loading
-            - Present network structure in reports
-            - Understand network connectivity
-            - Identify network layout and structure
+            str: The URL of the SVG image.
         """
         session_id = get_session_id(ctx)
 

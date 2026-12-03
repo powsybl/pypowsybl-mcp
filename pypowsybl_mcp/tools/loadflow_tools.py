@@ -113,44 +113,22 @@ class LoadflowTools(PyPowsyblTool):
         ctx: Context = None,  # MCPServer injects this
     ) -> str:
         """
-        Set the load flow provider for the current session.
+        Set the session's load-flow provider, used by the next run_loadflow and
+        violation checks (not by the security and sensitivity analyses).
 
-        Changes the computation engine used for subsequent load flow calculations
-        in this session. The provider must be one of the available providers
-        returned by get_loadflow_provider_info.
-
-        This setting is per-session and does not affect other users or sessions.
-
-        The new provider first checks the session's load flow parameters. If it
-        rejects them, the session keeps its current provider and "success" is
-        false; adjust the parameters with update_loadflow_params, then switch.
-        If it accepts them but will ignore a parameter or replace a value
-        (DynaFlow does this for several settings), its warnings come back in
-        "provider_warnings".
-
-        IMPORTANT: After calling this tool, always call get_loadflow_provider_info
-        to verify that the provider has been correctly set for the current session.
+        The new provider checks the session's parameters first: if it rejects them,
+        the provider does not change (success false, provider_messages); adjust them
+        with update_loadflow_params, then retry. Confirm with
+        get_loadflow_provider_info afterwards.
 
         Args:
-            provider (str): Name of the load flow provider to use. Must match one of the
-                available providers exactly (case-sensitive). Use an empty string "" to
-                reset to the system default provider.
-                Common providers:
-                    - "OpenLoadFlow": Open-source load flow (default)
-                    - "DynaFlow": RTE's dynamic/static flow solver
-            ctx: MCPServer context (injected automatically).
+            provider (str): A name from get_loadflow_provider_info, case-sensitive
+                (e.g. "OpenLoadFlow", "DynaFlow"); "" for the system default.
 
         Returns:
-            str: JSON formatted string containing:
-                - success (bool): Whether the provider was changed successfully
-                - previous_provider (str): The provider that was configured before
-                - new_provider (str): The newly configured provider
-                - provider_warnings (list[str]): Parameters the new provider will
-                  ignore or replace (only when there are some)
-                - available_providers (list[str]): List of valid provider names (if failed)
-                - provider_messages (list[str]): Why the provider rejected the
-                  session's parameters (if failed for that reason)
-                - error (str): Error message (if failed)
+            str: JSON with success, previous_provider, new_provider and
+            provider_warnings (parameters it will ignore or replace); on failure,
+            available_providers, provider_messages and error.
         """
         logger.debug(f"Setting loadflow provider to '{provider}'")
         session_id = get_session_id(ctx)
@@ -257,43 +235,41 @@ class LoadflowTools(PyPowsyblTool):
         ctx: Context = None,
     ) -> str:
         """
-        Update load flow parameters for the current session.
+        Change the session's load-flow parameters, used by the next run_loadflow and
+        violation checks. Only the arguments given change.
 
-        This tool allows modifying parameters used for load flow calculations.
-        The updated parameters will be used in subsequent run_loadflow calls.
-
-        The session's load flow provider checks the new parameters before they
-        are applied. If it rejects them, or a value is invalid, nothing changes
-        and "success" is false. If it accepts them but will ignore a parameter
-        or replace a value (DynaFlow does this for several settings), its
-        warnings come back in "provider_warnings".
+        The provider checks the new parameters first: if it rejects them, nothing
+        changes (success false). Those it will ignore or replace come back in
+        provider_warnings.
 
         Args:
-            voltage_init_mode (str, optional): The resolution starting point.
-                Possible values: "UNIFORM_VALUES", "PREVIOUS_VALUES", "DC_VALUES".
-            transformer_voltage_control_on (bool, optional): Simulate transformer voltage control.
-            use_reactive_limits (bool, optional): Use reactive limits.
-            phase_shifter_regulation_on (bool, optional): Simulate phase shifters regulation.
-            twt_split_shunt_admittance (bool, optional): Split shunt admittance of transformers on both sides.
-            shunt_compensator_voltage_control_on (bool, optional): Simulate voltage control of shunt compensators.
-            read_slack_bus (bool, optional): Read slack bus from the network.
-            write_slack_bus (bool, optional): Write selected slack bus to the network.
-            distributed_slack (bool, optional): Distribute active power slack on the network.
-            balance_type: str, optional): How to distribute active power slack.
-                Possible values: "PROPORTIONAL_TO_GENERATION_P_MAX", "PROPORTIONAL_TO_GENERATION_P",
+            voltage_init_mode (str): "UNIFORM_VALUES", "PREVIOUS_VALUES" or
+                "DC_VALUES".
+            transformer_voltage_control_on (bool): Simulate transformer voltage
+                control.
+            use_reactive_limits (bool): Apply the generators' reactive limits.
+            phase_shifter_regulation_on (bool): Simulate phase-shifter regulation.
+            twt_split_shunt_admittance (bool): Split transformers' shunt admittance
+                on both sides.
+            shunt_compensator_voltage_control_on (bool): Simulate shunt voltage
+                control.
+            read_slack_bus, write_slack_bus (bool): Read the slack bus from the
+                network, write the chosen one to it.
+            distributed_slack (bool): Distribute the active power slack.
+            balance_type (str): How: "PROPORTIONAL_TO_GENERATION_P_MAX",
+                "PROPORTIONAL_TO_GENERATION_P",
                 "PROPORTIONAL_TO_GENERATION_PARTICIPATION_FACTOR",
-                "PROPORTIONAL_TO_GENERATION_REMAINING_MARGIN", "PROPORTIONAL_TO_LOAD",
-                "PROPORTIONAL_TO_CONFORM_LOAD".
-            dc_use_transformer_ratio (bool, optional): In DC mode, take into account transformer ratio.
-            countries_to_balance (list[str], optional): List of countries participating to slack distribution.
-                Used only if distributed_slack is True.
-            component_mode (str, optional): Defines which network components should be computed.
-                Possible values: "MAIN_SYNCHRONOUS", "MAIN_CONNECTED", "ALL_CONNECTED".
-            connected_component_mode (str, optional): Deprecated, use parameter component_mode instead.
-                Possible values: "MAIN", "ALL".
-            dc_power_factor (float, optional): Power factor used to convert current limits into active
-                power limits in DC calculations.
-            hvdc_ac_emulation (bool, optional): Enable AC emulation of HVDC links.
+                "PROPORTIONAL_TO_GENERATION_REMAINING_MARGIN",
+                "PROPORTIONAL_TO_LOAD" or "PROPORTIONAL_TO_CONFORM_LOAD".
+            dc_use_transformer_ratio (bool): Use transformer ratios in DC.
+            countries_to_balance (list[str]): Countries taking part in the slack
+                distribution.
+            component_mode (str): "MAIN_SYNCHRONOUS", "MAIN_CONNECTED" or
+                "ALL_CONNECTED".
+            connected_component_mode (str): Deprecated, use component_mode.
+            dc_power_factor (float): Power factor turning current limits into MW in
+                DC.
+            hvdc_ac_emulation (bool): AC emulation of HVDC links.
         """
         session_id = get_session_id(ctx)
         logger.debug("Updating load flow parameters")
@@ -352,68 +328,25 @@ class LoadflowTools(PyPowsyblTool):
         ctx: Context = None,  # MCPServer injects this
     ) -> str:
         """
-        Execute power flow (loadflow) analysis on a network to compute steady-state operating point.
+        Run a load flow on the working variant, with the session's provider and
+        parameters, and keep the results for the other tools.
 
-        Loadflow solves the power flow equations to determine voltage magnitudes
-        and angles at all buses, as well as active and reactive power flows through branches.
-        This is the fundamental analysis for power system operation and planning.
-        Both AC (nonlinear) and DC (linear approximation) loadflows are supported.
-        NB. This function uses the current active loadflow parameters.
-
-        The session's provider checks those parameters for the requested run (AC
-        or DC) first. If it rejects them, the load flow is not run and "success"
-        is false. If it accepts them but will ignore a parameter or replace a
-        value, its warnings come back in "provider_warnings".
-
-        IMPORTANT: Before running a loadflow, always call get_loadflow_provider_info to
-        verify that the current session provider is the one you intend to use. If it is
-        not, use set_loadflow_provider to change it, then call get_loadflow_provider_info
-        again to confirm the change.
-
-        For pypowsybl loadflow API details not exposed here (other run modes,
-        parameters, provider-specific options), call
-        get_online_resource(class_object='loadflow') rather than relying on
-        prior knowledge, which may be outdated.
+        The provider checks the parameters first: if it rejects them, nothing runs
+        (success false, provider_messages). For the procedure (provider check,
+        non-convergence, reading flows and violations), see the pypowsybl-loadflow
+        skill.
 
         Args:
-            network_id (str, optional): Network to analyze. If None, uses current network. Default: None.
-            dc (bool, optional): Run DC loadflow instead of AC. Default: False.
+            network_id (str, optional): Default: the current network.
+            dc (bool): DC load flow instead of AC. Default False.
 
         Returns:
-            str: JSON formatted string containing:
-                - success (bool): Whether loadflow converged
-                - network_id (str): Network identifier
-                - converged (bool): Convergence status
-                - dc (bool): Whether DC loadflow was run
-                - components (int): Number of components analyzed
-                - total_buses (int): Total number of buses (if converged)
-                - sample_bus_voltages (list): The first 10 buses, each with its
-                  name, v_mag (kV) and v_angle (degrees) (if converged)
-                - remaining_buses (int): Number of buses left out of the sample
-                  (if converged)
-                - failed_components (list): Components that did not converge, each
-                  with its component_num and status (if not converged)
-                - provider_warnings (list[str]): Parameters the provider ignored or
-                  replaced (only when there are some)
-                - provider_messages (list[str]): Why the provider rejected the
-                  parameters (if the load flow was not run for that reason)
-                - error (str): Error message (if failed)
-
-        Example Output:
-            {
-              "success": true,
-              "network_id": "ieee_14",
-              "converged": true,
-              "dc": false,
-              "components": 1,
-              "total_buses": 14,
-              "sample_bus_voltages": [
-                {"name": "", "v_mag": 143.1, "v_angle": 0.0},
-                {"name": "", "v_mag": 141.075, "v_angle": -4.98},
-                ...
-              ],
-              "remaining_buses": 4
-            }
+            str: JSON with success, converged, dc, components, total_buses,
+            sample_bus_voltages (only the first 10 buses: name, v_mag in kV,
+            v_angle in degrees) and remaining_buses; failed_components
+            [{component_num, status}] when it did not converge; provider_warnings
+            for parameters the provider ignored or replaced. For every voltage or
+            loading, use check_voltage_violations and check_current_violations.
         """
         try:
             proxy, network_id, network = self.resolve_network(ctx, network_id)

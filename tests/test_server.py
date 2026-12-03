@@ -4,6 +4,7 @@
 #  file, You can obtain one at http://mozilla.org/MPL/2.0/.
 #  SPDX-License-Identifier: MPL-2.0
 
+import re
 import signal
 import subprocess
 import sys
@@ -60,6 +61,55 @@ async def test_download_file_endpoint_handler():
         mock_endpoint.assert_called_once_with(mock_request)
 
 
+#: Upper bound of a tool description, whitespace collapsed (about 500 tokens).
+#: A description says what the tool does, when to use it and its arguments;
+#: procedures belong in the skills (pypowsybl_mcp/skills).
+MAX_DESCRIPTION_CHARS = 2000
+
+
+@pytest.mark.asyncio
+async def test_tool_descriptions_stay_short():
+    test_mcp = MCPServer("TestServer")
+    register_tools(test_mcp)
+
+    too_long = {}
+    for tool in await test_mcp.list_tools():
+        size = len(" ".join((tool.description or "").split()))
+        if size > MAX_DESCRIPTION_CHARS:
+            too_long[tool.name] = size
+    assert not too_long, f"Move procedures to a skill: {too_long}"
+
+
+def _all_skills():
+    from pypowsybl_mcp.plugins.grid_extension.plugin import SKILL_DIR
+    from pypowsybl_mcp.server import SKILLS_DIR
+    from pypowsybl_mcp.utils.skills import load_skill, skill_dirs
+
+    return [load_skill(path) for path in [*skill_dirs(SKILLS_DIR), SKILL_DIR]]
+
+
+def test_skills_follow_the_agent_skills_layout():
+    """<name>/SKILL.md, as Claude and pydantic-ai read skills."""
+    from pypowsybl_mcp.server import SKILLS_DIR
+
+    # no skill left as a loose markdown file
+    assert not list(SKILLS_DIR.glob("*.md"))
+    skills = _all_skills()  # load_skill checks the name against the directory
+    assert len(skills) == 7
+    for skill in skills:
+        assert re.fullmatch(r"pypowsybl-[a-z0-9]+(-[a-z0-9]+)*", skill.name)
+        assert len(skill.name) <= 64
+        assert len(skill.description) <= 1024
+
+
+def test_the_server_instructions_name_every_skill():
+    from pypowsybl_mcp.server import SERVER_INSTRUCTIONS, mcp
+
+    for skill in _all_skills():
+        assert skill.name in SERVER_INSTRUCTIONS
+    assert mcp.instructions == SERVER_INSTRUCTIONS
+
+
 @pytest.mark.asyncio
 async def test_skill_resources_and_prompts_registered():
     from pypowsybl_mcp.server import register_skill_resources_and_prompts
@@ -70,18 +120,24 @@ async def test_skill_resources_and_prompts_registered():
     # Skills are exposed as concrete resources, discoverable via resources/list
     resources = await test_mcp.list_resources()
     by_uri = {str(r.uri): r for r in resources}
-    assert "skills://skills/remote-resource" in by_uri
+    skill_uri = "skill://pypowsybl-remote-resource/SKILL.md"
+    assert {skill_uri, "skill://pypowsybl-remote-resource/_manifest"} <= set(by_uri)
     # Description comes from the skill file frontmatter, not a generic fallback
-    assert "pypowsybl" in by_uri["skills://skills/remote-resource"].description
-
-    contents = list(await test_mcp.read_resource("skills://skills/remote-resource"))
+    assert "pypowsybl" in by_uri[skill_uri].description
+    contents = list(await test_mcp.read_resource(skill_uri))
     assert "get_online_resource" in contents[0].content
+
+    # The earlier URI scheme is kept for one release
+    legacy = "skills://skills/pypowsybl-remote-resource"
+    assert by_uri[legacy].description == by_uri[skill_uri].description
+    (legacy_content,) = list(await test_mcp.read_resource(legacy))
+    assert legacy_content.content == contents[0].content
 
     # Skills are also exposed as prompts (slash commands in Claude Code)
     prompts = await test_mcp.list_prompts()
-    assert "remote-resource" in [p.name for p in prompts]
+    assert "pypowsybl-remote-resource" in [p.name for p in prompts]
 
-    result = await test_mcp.get_prompt("remote-resource")
+    result = await test_mcp.get_prompt("pypowsybl-remote-resource")
     assert "get_online_resource" in result.messages[0].content.text
 
 
