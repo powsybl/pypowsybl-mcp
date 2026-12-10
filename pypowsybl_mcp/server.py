@@ -11,9 +11,12 @@ Provides tools for network management, analysis execution, and grid visualizatio
 Uses MCPServer for simplified server implementation.
 """
 
+import argparse
 import os
 import signal
+import sys
 import threading
+from importlib.resources import files
 from pathlib import Path
 
 from loguru import logger
@@ -223,5 +226,37 @@ def main():
             )
 
 
+def env_template() -> str:
+    """Return the commented .env template shipped with the package."""
+    return (
+        files("pypowsybl_mcp")
+        .joinpath("config", "env.template")
+        .read_text(encoding="utf-8")
+    )
+
+
+def cli(argv: list[str] | None = None):
+    """Entry point of the ``pypowsybl-mcp`` command."""
+    parser = argparse.ArgumentParser(
+        prog="pypowsybl-mcp",
+        description="Run the PyPowsybl MCP server. Its settings are read from a "
+        ".env file in the current directory (or a parent one) and from the "
+        "environment.",
+    )
+    parser.add_argument(
+        "--env-template",
+        action="store_true",
+        help="print a commented .env template and exit, "
+        "e.g. pypowsybl-mcp --env-template > .env",
+    )
+    args = parser.parse_args(argv)
+    if args.env_template:
+        sys.stdout.write(env_template())
+        return
+    main()
+
+
 if __name__ == "__main__":
+    # Not cli(): "python -m pypowsybl_mcp.server" keeps ignoring its arguments,
+    # as the Docker image passes one ("--port") that cli() would refuse.
     main()

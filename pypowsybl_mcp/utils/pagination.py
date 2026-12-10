@@ -8,7 +8,7 @@ import os
 
 import pandas as pd
 
-# Page size defaults can be overridden via environment variables see .env.template
+# Page size defaults can be overridden via environment variables see config/env.template
 DEFAULT_PAGINATION_LIMIT = int(os.getenv("DEFAULT_PAGINATION_LIMIT", "100"))
 MAX_PAGINATION_LIMIT = int(os.getenv("MAX_PAGINATION_LIMIT", "1000"))
 

@@ -55,6 +55,9 @@ dependencies = [
     "tabulate>=0.10.0",
 ]
 
+[project.scripts]
+pypowsybl-mcp = "pypowsybl_mcp.server:cli"
+
 [project.optional-dependencies]
 dev = [
     "coverage>=7.14.1",
@@ -86,6 +89,7 @@ exclude = ["data*", "logs*", "tests*", "docs*"]
 [tool.setuptools.package-data]
 pypowsybl_mcp = [
     "config/*.toml",
+    "config/env.template",
     "skills/*.md",
     "plugins/grid_extension/skills/*.md",
     "plugins/grid_extension/creation/*.json",

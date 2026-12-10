@@ -53,7 +53,7 @@ def test_falsy_values_disable_verification_without_warning(raw):
 
 
 def test_unset_disables_verification_without_warning():
-    # Unset is the documented default (MCP_VERIFY_SSL=false in .env.template).
+    # Unset is the documented default (MCP_VERIFY_SSL=false in config/env.template).
     with patch("pypowsybl_mcp.logger.warning") as mock_warning:
         assert _parse_verify_ssl(None) is False
         mock_warning.assert_not_called()

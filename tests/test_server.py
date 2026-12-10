@@ -8,11 +8,13 @@ import signal
 import subprocess
 import sys
 import threading
+from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import pytest
 from mcp.server.mcpserver import MCPServer
 
+import pypowsybl_mcp
 from pypowsybl_mcp.server import register_tools
 
 
@@ -333,3 +335,23 @@ def test_main_runs_outside_the_main_thread():
     assert errors == []
     mock_mcp.run.assert_called_once()
     assert signal.getsignal(signal.SIGTERM) == previous
+
+
+def test_cli_env_template_prints_the_packaged_template(capsys):
+    from pypowsybl_mcp.server import cli
+
+    with patch("pypowsybl_mcp.server.main") as mock_main:
+        cli(["--env-template"])
+
+    mock_main.assert_not_called()
+    template = Path(pypowsybl_mcp.__file__).parent / "config" / "env.template"
+    assert capsys.readouterr().out == template.read_text(encoding="utf-8")
+
+
+def test_cli_without_options_runs_the_server():
+    from pypowsybl_mcp.server import cli
+
+    with patch("pypowsybl_mcp.server.main") as mock_main:
+        cli([])
+
+    mock_main.assert_called_once_with()

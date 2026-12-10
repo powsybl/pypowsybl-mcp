@@ -39,7 +39,7 @@ uv pip install -e ".[dev]"
 Copy the environment template and fill in any values you need:
 
 ```bash
-cp .env.template .env
+cp pypowsybl_mcp/config/env.template .env
 ```
 
 ## Running the tests

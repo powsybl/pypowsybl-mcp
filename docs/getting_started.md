@@ -41,17 +41,13 @@ uv pip install .
 
 #### Step 2 — Configure environment variables
 
-Copy the provided template and fill in your values:
+Write the configuration template to `.env` and fill in your values:
 
 ```bash
-cp .env.template .env
+pypowsybl-mcp --env-template > .env
 ```
 
-If you installed from PyPI, the template is not in the package: download it instead.
-
-```bash
-curl -o .env https://raw.githubusercontent.com/powsybl/pypowsybl-mcp/main/.env.template
-```
+This writes a commented template of every setting; it overwrites an existing `.env`.
 
 Minimal `.env` for a local setup:
 
@@ -71,11 +67,14 @@ port and defaults to `9992`. See [Configuration Reference](configuration.md) for
 
 #### Step 3 — Start the server
 
-**Local:**
+**Local**, from the folder that holds your `.env`:
 
 ```bash
-uv run python -m pypowsybl_mcp.server
+pypowsybl-mcp
 ```
+
+Or `uvx pypowsybl-mcp` to run it from PyPI without installing it first, or `uv run pypowsybl-mcp` from a clone of
+the repository.
 
 You should see log output confirming the server is listening on `http://localhost:<port>`, where `<port>` is the
 value of `MCP_PORT` or `9992` if `MCP_PORT` is not set.

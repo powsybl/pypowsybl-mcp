@@ -91,17 +91,13 @@ uv pip install .
 
 ## Configuration
 
-Copy the template and adjust the values for your environment:
+Write the configuration template to `.env`, then adjust the values for your environment:
 
 ```bash
-cp .env.template .env
+pypowsybl-mcp --env-template > .env
 ```
 
-If you installed from PyPI, the template is not in the package: download it instead.
-
-```bash
-curl -o .env https://raw.githubusercontent.com/powsybl/pypowsybl-mcp/main/.env.template
-```
+This writes a commented template of every setting; it overwrites an existing `.env`.
 
 Minimal local configuration:
 
@@ -129,17 +125,26 @@ See [Configuration Reference](docs/configuration.md) for the full list.
 
 ### Local
 
-From the repository root:
+Start the server from the folder that holds your `.env` (it is also found in a parent folder). With the package
+installed in the active environment:
 
 ```bash
-uv run python -m pypowsybl_mcp.server
+pypowsybl-mcp
 ```
 
-If you already installed the package in an active environment, this also works:
+Without installing it first, `uvx` runs it straight from PyPI:
 
 ```bash
-python -m pypowsybl_mcp.server
+uvx pypowsybl-mcp
 ```
+
+From a clone of the repository:
+
+```bash
+uv run pypowsybl-mcp
+```
+
+`python -m pypowsybl_mcp.server` also works.
 
 The MCP endpoint is exposed over streamable HTTP at:
 

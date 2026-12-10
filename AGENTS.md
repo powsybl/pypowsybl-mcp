@@ -35,7 +35,8 @@ specifically using `pypowsybl`.
   - `test/` — tests only
   - `chore/` — tooling, dependencies, CI
 - Never commit real secrets in `.env`/`.env.*` files. When adding a new environment variable, document it (with a
-  comment) in `.env.template` rather than only setting it locally.
+  comment) in `pypowsybl_mcp/config/env.template` (printed by `pypowsybl-mcp --env-template`) rather than only
+  setting it locally.
 
 ## Testing
 
