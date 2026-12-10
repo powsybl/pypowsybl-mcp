@@ -65,7 +65,7 @@ dev = [
     "pytest>=9.0.3",
     "pytest-asyncio>=1.4.0",
     "pytest-cov",
-    "ruff>=0.16.1",
+    "ruff==0.16.1",  # same version in CI (ci.yml reads it from here)
 ]
 
 # Plugins shipped with the server (pypowsybl_mcp/plugins/), loaded through the
