@@ -77,7 +77,13 @@ uv venv --python 3.13
 source .venv/bin/activate
 ```
 
-Install the server (the open-source `pypowsybl` backend is included by default):
+Install the server from PyPI (the open-source `pypowsybl` backend is included by default):
+
+```bash
+uv pip install pypowsybl-mcp
+```
+
+Or, from a clone of the repository, install it from source:
 
 ```bash
 uv pip install .
@@ -89,6 +95,12 @@ Copy the template and adjust the values for your environment:
 
 ```bash
 cp .env.template .env
+```
+
+If you installed from PyPI, the template is not in the package: download it instead.
+
+```bash
+curl -o .env https://raw.githubusercontent.com/powsybl/pypowsybl-mcp/main/.env.template
 ```
 
 Minimal local configuration:

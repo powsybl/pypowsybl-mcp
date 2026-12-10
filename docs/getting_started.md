@@ -16,19 +16,24 @@ server.
 
 #### Step 1 — Install the server
 
-Clone the repository and create a virtual environment:
+Create and activate a virtual environment:
 
 ```bash
-git clone https://github.com/powsybl/pypowsybl-mcp.git
-cd pypowsybl-mcp
-
 uv venv --python 3.13
 source .venv/bin/activate
 ```
 
-Install with the open-source pypowsybl backend:
+Install the server from PyPI, with the open-source pypowsybl backend:
 
 ```bash
+uv pip install pypowsybl-mcp
+```
+
+Or, to work from the sources, clone the repository and install it from there:
+
+```bash
+git clone https://github.com/powsybl/pypowsybl-mcp.git
+cd pypowsybl-mcp
 uv pip install .
 ```
 
@@ -40,6 +45,12 @@ Copy the provided template and fill in your values:
 
 ```bash
 cp .env.template .env
+```
+
+If you installed from PyPI, the template is not in the package: download it instead.
+
+```bash
+curl -o .env https://raw.githubusercontent.com/powsybl/pypowsybl-mcp/main/.env.template
 ```
 
 Minimal `.env` for a local setup:
