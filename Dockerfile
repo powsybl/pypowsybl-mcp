@@ -54,6 +54,10 @@ RUN uv pip install --system --no-cache-dir .
 # Copy the rest of the application code
 COPY . .
 
+# Install the package itself (its dependencies are already installed above),
+# which provides the pypowsybl-mcp command
+RUN uv pip install --system --no-cache-dir --no-deps .
+
 # Check that the creation profiles' accepted values match the powsybl-core enums
 # the installed pypowsybl bundles (see scripts/creation_enums.py). It reads the
 # powsybl-core sources from GitHub: build with --build-arg
@@ -70,10 +74,10 @@ RUN mkdir -p /app/data /app/logs \
 # Switch to the non-root user
 USER appuser
 
-# Runtime-configurable port with default
+# Defaults, overridden at run time (e.g. docker run -e MCP_PORT=8080, or the
+# .env file read by docker compose). The server listens on MCP_PORT.
 ENV MCP_PORT=9992 \
     MCP_VERIFY_SSL=false
 
 # Start the server
-# Use python -m to run the package
-CMD ["python", "-m", "pypowsybl_mcp.server", "--port", "${MCP_PORT}"]
+CMD ["pypowsybl-mcp"]

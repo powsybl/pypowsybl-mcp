@@ -85,7 +85,8 @@ value of `MCP_PORT` or `9992` if `MCP_PORT` is not set.
 docker compose up --build
 ```
 
-Place grid files you want to load in the `./data` directory; they will be available inside the container at `/app/data`.
+The container runs the `pypowsybl-mcp` command and listens on `MCP_PORT` from your `.env` (default `9992`). Place grid
+files you want to load in the `./data` directory; they will be available inside the container at `/app/data`.
 
 ---
 
