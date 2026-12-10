@@ -50,6 +50,7 @@ dependencies = [
     "openai-agents[litellm]>=0.20",
     "pandas>=3.0.1",
     "pypowsybl==1.16.1",
+    "python-dotenv>=1.2.2",
     "starlette>=0.52.1",
     "tabulate>=0.10.0",
 ]

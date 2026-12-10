@@ -84,17 +84,13 @@ def test_dotenv_values_reach_the_download_links(tmp_path):
     # Regression: the logging setup once imported pypowsybl_mcp.utils before
     # .env was loaded, and that package reads the download link settings at
     # import time, so the .env values were ignored outside Docker.
-    dotenv = tmp_path / ".env"
-    dotenv.write_text(
+    (tmp_path / ".env").write_text(
         "MCP_PUBLIC_ADDRESS=https://from-dotenv.example\n"
         "DOWNLOAD_LINK_EXPIRY_SECONDS=60\n"
     )
     # A fresh interpreter, so the package is imported (and .env loaded) anew;
-    # load_dotenv is pointed at the test file instead of the repository's .env.
+    # it runs in tmp_path, so it reads the test .env, not the repository's.
     script = (
-        "import sys, dotenv\n"
-        "load = dotenv.load_dotenv\n"
-        "dotenv.load_dotenv = lambda **kwargs: load(sys.argv[1], **kwargs)\n"
         "import pypowsybl_mcp.utils as utils\n"
         "print(utils.DOWNLOAD_BASE_URL, utils.DOWNLOAD_LINK_EXPIRY_SECONDS)\n"
     )
@@ -105,12 +101,41 @@ def test_dotenv_values_reach_the_download_links(tmp_path):
     }
 
     result = subprocess.run(
-        [sys.executable, "-c", script, str(dotenv)],
+        [sys.executable, "-c", script],
         capture_output=True,
         check=True,
+        cwd=tmp_path,
         env=env,
         text=True,
         timeout=120,
     )
 
     assert result.stdout.split() == ["https://from-dotenv.example/download", "60"]
+
+
+def test_dotenv_is_read_from_the_current_directory(tmp_path):
+    # Regression: .env was looked for from the package's own folder upward, so
+    # a server installed from PyPI (in site-packages) never found the user's.
+    # A script file, not "python -c": with -c, python-dotenv already used the
+    # current directory, which hid the bug.
+    project = tmp_path / "project"
+    workdir = project / "subdir"  # .env is also found in a parent directory
+    workdir.mkdir(parents=True)
+    (project / ".env").write_text("MCP_PUBLIC_ADDRESS=https://from-cwd.example\n")
+    script = tmp_path / "start.py"
+    script.write_text(
+        "import os\nimport pypowsybl_mcp\nprint(os.environ.get('MCP_PUBLIC_ADDRESS'))\n"
+    )
+    env = {k: v for k, v in os.environ.items() if k != "MCP_PUBLIC_ADDRESS"}
+
+    result = subprocess.run(
+        [sys.executable, str(script)],
+        capture_output=True,
+        check=True,
+        cwd=workdir,
+        env=env,
+        text=True,
+        timeout=120,
+    )
+
+    assert result.stdout.strip() == "https://from-cwd.example"

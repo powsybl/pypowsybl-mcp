@@ -226,14 +226,14 @@ def test_logs_queued_when_sigterm_arrives_reach_the_file(tmp_path):
     # uvicorn raises SIGTERM again once shut down; this stands in for it. The
     # messages logged just before are still queued for the log file.
     log_dir = tmp_path / "logs"
-    dotenv = tmp_path / ".env"
-    # LOG_LEVEL and LOG_FORMAT too: the subprocess inherits the developer's
-    # .env, loaded into os.environ when pytest imported the package.
-    dotenv.write_text(f"LOG_DIR={log_dir}\nLOG_LEVEL=INFO\nLOG_FORMAT=text\n")
+    # The subprocess runs in tmp_path, so it reads this .env. LOG_LEVEL and
+    # LOG_FORMAT too: it inherits the developer's .env, loaded into os.environ
+    # when pytest imported the package.
+    (tmp_path / ".env").write_text(
+        f"LOG_DIR={log_dir}\nLOG_LEVEL=INFO\nLOG_FORMAT=text\n"
+    )
     script = (
-        "import runpy, signal, sys, dotenv\n"
-        "load = dotenv.load_dotenv\n"
-        "dotenv.load_dotenv = lambda **kwargs: load(sys.argv[1], **kwargs)\n"
+        "import runpy, signal\n"
         "from loguru import logger\n"
         "from mcp.server.mcpserver import MCPServer\n"
         "def run(self, **kwargs):\n"
@@ -245,9 +245,10 @@ def test_logs_queued_when_sigterm_arrives_reach_the_file(tmp_path):
     )
 
     result = subprocess.run(
-        [sys.executable, "-c", script, str(dotenv)],
+        [sys.executable, "-c", script],
         capture_output=True,
         check=False,
+        cwd=tmp_path,
         text=True,
         timeout=120,
     )

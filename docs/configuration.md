@@ -6,8 +6,8 @@ This document describes all configuration options for the PyPowsybl MCP server.
 
 #### Environment variables (`.env`)
 
-Copy `.env.template` to `.env` at the project root and fill in the values. All variables are optional unless
-marked **required**.
+Copy `.env.template` to `.env` in the directory you start the server from (it is also found in a parent directory)
+and fill in the values. All variables are optional unless marked **required**.
 
 ##### Server
 
