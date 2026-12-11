@@ -14,7 +14,7 @@ from openai.types import Reasoning
 
 from pypowsybl_mcp.llm_utils.agents.agent_utils import create_agent
 
-AI_TIMEOUT = 90  # seconds
+AI_TIMEOUT = float(os.getenv("AI_TIMEOUT", "90"))  # seconds
 
 CODE_GENERATION_INSTRUCTIONS = """
 You are an expert Python developer specializing in creating simple, compact, and practical code.

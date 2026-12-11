@@ -16,19 +16,24 @@ server.
 
 #### Step 1 — Install the server
 
-Clone the repository and create a virtual environment:
+Create and activate a virtual environment:
 
 ```bash
-git clone https://github.com/powsybl/pypowsybl-mcp.git
-cd pypowsybl-mcp
-
 uv venv --python 3.13
 source .venv/bin/activate
 ```
 
-Install with the open-source pypowsybl backend:
+Install the server from PyPI, with the open-source pypowsybl backend:
 
 ```bash
+uv pip install pypowsybl-mcp
+```
+
+Or, to work from the sources, clone the repository and install it from there:
+
+```bash
+git clone https://github.com/powsybl/pypowsybl-mcp.git
+cd pypowsybl-mcp
 uv pip install .
 ```
 
@@ -36,11 +41,13 @@ uv pip install .
 
 #### Step 2 — Configure environment variables
 
-Copy the provided template and fill in your values:
+Write the configuration template to `.env` and fill in your values:
 
 ```bash
-cp .env.template .env
+pypowsybl-mcp --env-template > .env
 ```
+
+This writes a commented template of every setting; it overwrites an existing `.env`.
 
 Minimal `.env` for a local setup:
 
@@ -60,11 +67,14 @@ port and defaults to `9992`. See [Configuration Reference](configuration.md) for
 
 #### Step 3 — Start the server
 
-**Local:**
+**Local**, from the folder that holds your `.env`:
 
 ```bash
-uv run python -m pypowsybl_mcp.server
+pypowsybl-mcp
 ```
+
+Or `uvx pypowsybl-mcp` to run it from PyPI without installing it first, or `uv run pypowsybl-mcp` from a clone of
+the repository.
 
 You should see log output confirming the server is listening on `http://localhost:<port>`, where `<port>` is the
 value of `MCP_PORT` or `9992` if `MCP_PORT` is not set.
@@ -75,7 +85,8 @@ value of `MCP_PORT` or `9992` if `MCP_PORT` is not set.
 docker compose up --build
 ```
 
-Place grid files you want to load in the `./data` directory; they will be available inside the container at `/app/data`.
+The container runs the `pypowsybl-mcp` command and listens on `MCP_PORT` from your `.env` (default `9992`). Place grid
+files you want to load in the `./data` directory; they will be available inside the container at `/app/data`.
 
 ---
 
@@ -186,7 +197,7 @@ See [Tools Reference](tools_reference.md) for the complete catalog.
 | Tools not visible in client    | Client not restarted after config change | Restart the MCP client                                         |
 | `generate_python_script` fails | Missing or invalid `OPENAI_API_KEY`      | Set `OPENAI_API_KEY` in `.env`                                 |
 | Network lost after reconnect   | New MCP session = new server-side state  | Reload the network; see [Sessions & State](mcp_sessions.md)    |
-| Large file load times out      | Network file is very large               | Increase `AI_TIMEOUT` in `.env`                                |
+| `generate_python_script` times out | Slow LLM endpoint or long action history | Increase `AI_TIMEOUT` in `.env`                            |
 
 ---
 

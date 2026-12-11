@@ -8,7 +8,7 @@ import os
 import ssl
 
 import pypowsybl as pp
-from dotenv import load_dotenv
+from dotenv import find_dotenv, load_dotenv
 from loguru import logger
 
 # Global flag to track initialization
@@ -43,7 +43,7 @@ def _parse_verify_ssl(raw: str | None) -> bool:
     return False
 
 
-# Auto-load .env if python-dotenv is available
+# Auto-load .env
 if not _initialized:
     # Start keeping the startup messages for the log file before logging any,
     # see pypowsybl_mcp.logging_setup.
@@ -51,7 +51,10 @@ if not _initialized:
 
     start_early_buffer()
 
-    if load_dotenv(override=True):
+    # Look for .env from the current directory upward. By default python-dotenv
+    # starts from this file's folder, which, once installed from PyPI, is in
+    # site-packages and never holds the user's .env.
+    if load_dotenv(dotenv_path=find_dotenv(usecwd=True), override=True):
         logger.info("Loaded .env file")
     else:
         logger.warning("Failed to load .env file")

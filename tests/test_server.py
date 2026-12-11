@@ -8,11 +8,13 @@ import signal
 import subprocess
 import sys
 import threading
+from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import pytest
 from mcp.server.mcpserver import MCPServer
 
+import pypowsybl_mcp
 from pypowsybl_mcp.server import register_tools
 
 
@@ -226,14 +228,14 @@ def test_logs_queued_when_sigterm_arrives_reach_the_file(tmp_path):
     # uvicorn raises SIGTERM again once shut down; this stands in for it. The
     # messages logged just before are still queued for the log file.
     log_dir = tmp_path / "logs"
-    dotenv = tmp_path / ".env"
-    # LOG_LEVEL and LOG_FORMAT too: the subprocess inherits the developer's
-    # .env, loaded into os.environ when pytest imported the package.
-    dotenv.write_text(f"LOG_DIR={log_dir}\nLOG_LEVEL=INFO\nLOG_FORMAT=text\n")
+    # The subprocess runs in tmp_path, so it reads this .env. LOG_LEVEL and
+    # LOG_FORMAT too: it inherits the developer's .env, loaded into os.environ
+    # when pytest imported the package.
+    (tmp_path / ".env").write_text(
+        f"LOG_DIR={log_dir}\nLOG_LEVEL=INFO\nLOG_FORMAT=text\n"
+    )
     script = (
-        "import runpy, signal, sys, dotenv\n"
-        "load = dotenv.load_dotenv\n"
-        "dotenv.load_dotenv = lambda **kwargs: load(sys.argv[1], **kwargs)\n"
+        "import runpy, signal\n"
         "from loguru import logger\n"
         "from mcp.server.mcpserver import MCPServer\n"
         "def run(self, **kwargs):\n"
@@ -245,9 +247,10 @@ def test_logs_queued_when_sigterm_arrives_reach_the_file(tmp_path):
     )
 
     result = subprocess.run(
-        [sys.executable, "-c", script, str(dotenv)],
+        [sys.executable, "-c", script],
         capture_output=True,
         check=False,
+        cwd=tmp_path,
         text=True,
         timeout=120,
     )
@@ -269,7 +272,8 @@ def test_running_the_module_checks_the_lf_config(tmp_path):
         "from mcp.server.mcpserver import MCPServer\n"
         "import pypowsybl_mcp.proxy as proxy\n"
         "MCPServer.run = lambda self, **kwargs: sys.exit(0)\n"
-        "proxy.LF_DEFAULT_PARAMETERS_PATH = Path(sys.argv[1])\n"
+        # Taken out of the arguments, which the module's command line refuses.
+        "proxy.LF_DEFAULT_PARAMETERS_PATH = Path(sys.argv.pop(1))\n"
         # Keep the run out of the LOG_DIR set in a developer's .env.
         "import pypowsybl_mcp.logging_setup as logging_setup\n"
         "logging_setup.setup_logging = lambda: None\n"
@@ -332,3 +336,38 @@ def test_main_runs_outside_the_main_thread():
     assert errors == []
     mock_mcp.run.assert_called_once()
     assert signal.getsignal(signal.SIGTERM) == previous
+
+
+def test_cli_env_template_prints_the_packaged_template(capsys):
+    from pypowsybl_mcp.server import cli
+
+    with patch("pypowsybl_mcp.server.main") as mock_main:
+        cli(["--env-template"])
+
+    mock_main.assert_not_called()
+    template = Path(pypowsybl_mcp.__file__).parent / "config" / "env.template"
+    assert capsys.readouterr().out == template.read_text(encoding="utf-8")
+
+
+def test_cli_version_prints_the_server_version(capsys):
+    from pypowsybl_mcp.admin import server_version
+    from pypowsybl_mcp.server import cli
+
+    with (
+        patch("pypowsybl_mcp.server.main") as mock_main,
+        pytest.raises(SystemExit) as exc,
+    ):
+        cli(["--version"])
+
+    assert exc.value.code == 0
+    mock_main.assert_not_called()
+    assert capsys.readouterr().out == f"pypowsybl-mcp {server_version()}\n"
+
+
+def test_cli_without_options_runs_the_server():
+    from pypowsybl_mcp.server import cli
+
+    with patch("pypowsybl_mcp.server.main") as mock_main:
+        cli([])
+
+    mock_main.assert_called_once_with()
