@@ -10,7 +10,7 @@ You have to:
   - If you are behind a proxy, you may encounter problems to publish your key. In that case, add `--keyserver-options "http-proxy=$http_proxy"` to your `gpg --send-keys` command: `gpg --keyserver keyserver.ubuntu.com --keyserver-options "http-proxy=$http_proxy" --send-keys <public_key> `
 
 - **configure PyPI Trusted Publishing**
-    - for a new PyPO project: https://docs.pypi.org/trusted-publishers/creating-a-project-through-oidc
+    - for a new PyPI project: https://docs.pypi.org/trusted-publishers/creating-a-project-through-oidc
     - for an existing PyPI project: https://docs.pypi.org/trusted-publishers/adding-a-publisher
 
 
