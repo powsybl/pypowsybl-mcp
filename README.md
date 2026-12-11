@@ -144,7 +144,8 @@ From a clone of the repository:
 uv run pypowsybl-mcp
 ```
 
-`python -m pypowsybl_mcp.server` also works.
+`python -m pypowsybl_mcp.server` also works. `pypowsybl-mcp --version` prints the installed version, which the
+server also logs when it starts.
 
 The MCP endpoint is exposed over streamable HTTP at:
 

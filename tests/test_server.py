@@ -272,7 +272,8 @@ def test_running_the_module_checks_the_lf_config(tmp_path):
         "from mcp.server.mcpserver import MCPServer\n"
         "import pypowsybl_mcp.proxy as proxy\n"
         "MCPServer.run = lambda self, **kwargs: sys.exit(0)\n"
-        "proxy.LF_DEFAULT_PARAMETERS_PATH = Path(sys.argv[1])\n"
+        # Taken out of the arguments, which the module's command line refuses.
+        "proxy.LF_DEFAULT_PARAMETERS_PATH = Path(sys.argv.pop(1))\n"
         # Keep the run out of the LOG_DIR set in a developer's .env.
         "import pypowsybl_mcp.logging_setup as logging_setup\n"
         "logging_setup.setup_logging = lambda: None\n"
@@ -346,6 +347,21 @@ def test_cli_env_template_prints_the_packaged_template(capsys):
     mock_main.assert_not_called()
     template = Path(pypowsybl_mcp.__file__).parent / "config" / "env.template"
     assert capsys.readouterr().out == template.read_text(encoding="utf-8")
+
+
+def test_cli_version_prints_the_server_version(capsys):
+    from pypowsybl_mcp.admin import server_version
+    from pypowsybl_mcp.server import cli
+
+    with (
+        patch("pypowsybl_mcp.server.main") as mock_main,
+        pytest.raises(SystemExit) as exc,
+    ):
+        cli(["--version"])
+
+    assert exc.value.code == 0
+    mock_main.assert_not_called()
+    assert capsys.readouterr().out == f"pypowsybl-mcp {server_version()}\n"
 
 
 def test_cli_without_options_runs_the_server():

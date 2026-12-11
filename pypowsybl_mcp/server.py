@@ -27,7 +27,7 @@ from starlette.requests import Request
 from starlette.responses import Response
 
 from pypowsybl_mcp import DEFAULT_PORT
-from pypowsybl_mcp.admin import register_admin_routes
+from pypowsybl_mcp.admin import register_admin_routes, server_version
 from pypowsybl_mcp.logging_setup import setup_logging, std_log_level
 from pypowsybl_mcp.plugins import (
     discover_and_load_plugins,
@@ -188,6 +188,7 @@ def _exit_on_sigterm(signum, frame):
 def main():
     """Check the configuration, register the tools and run the server."""
     setup_logging()
+    logger.info(f"Starting pypowsybl-mcp {server_version()}")
     # The MCP SDK hands its level to uvicorn, which sets it on its own loggers
     # when the server runs, overriding the root level set by setup_logging.
     mcp.settings.log_level = std_log_level()
@@ -244,6 +245,11 @@ def cli(argv: list[str] | None = None):
         "environment.",
     )
     parser.add_argument(
+        "--version",
+        action="version",
+        version=f"%(prog)s {server_version()}",
+    )
+    parser.add_argument(
         "--env-template",
         action="store_true",
         help="print a commented .env template and exit, "
@@ -257,6 +263,4 @@ def cli(argv: list[str] | None = None):
 
 
 if __name__ == "__main__":
-    # Not cli(): "python -m pypowsybl_mcp.server" keeps ignoring its arguments,
-    # as the Docker image passes one ("--port") that cli() would refuse.
-    main()
+    cli()
