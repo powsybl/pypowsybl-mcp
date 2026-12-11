@@ -82,12 +82,14 @@ git push
 ## Step 3: tag version
 
 ```
+git switch --detach main~1  # the "Bump to vX.Y.0" commit
 # Create tag and push it
 VERSION=$(uv version --short)
+git switch - # back to main
 # Create a signed tag on the commit immediately before HEAD (the one with vX.Y.0)
-git tag -s "v${VERSION}" HEAD^
+git tag -s "v${VERSION}" -m "Release v$VERSION" HEAD^
 # Push the tag to origin
-git push
+git push origin "v${VERSION}"
 ```
 
 ## Step 4: release note
