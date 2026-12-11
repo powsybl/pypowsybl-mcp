@@ -17,6 +17,7 @@ directory), and fill in the values. All variables are optional unless marked **r
 | `MCP_PORT`           | `9992`      | TCP port the MCP server listens on.                                                                                               |
 | `MCP_PUBLIC_ADDRESS` | `localhost` | Hostname or IP embedded in download URLs returned by tools. Must be reachable from the LLM's environment.                         |
 | `MCP_VERIFY_SSL`     | `false`     | Enable (`true`/`yes`/`1`/`on`/`enabled`) or disable (`false`/`no`/`0`/`off`/`disabled`) TLS certificate verification globally for HTTPS downloads (e.g. in `load_network_from_url`). Any other value is treated as disabled and logged as a warning. |
+| `DOWNLOAD_LINK_EXPIRY_SECONDS` | `3600` | Lifetime in seconds of the download links returned by the tools (exported networks, diagrams, generated scripts). |
 | `MCP_AUTH_TOKEN`     | *(unset)*   | Secret token protecting the admin tools (`set_session_id`, `duplicate_session`) and the admin HTTP API (`/admin/sessions`, and `/admin/creation-coverage` of the grid-extension plugin; see [Monitoring](monitoring.md)). If unset, both are disabled. |
 | `LOG_DIR`            | `logs`      | Directory of the log files, written in addition to stderr. Relative paths are resolved against the working directory. `access.log` holds the HTTP request lines of uvicorn; `pypowsybl_mcp.log` holds everything else: the server's own messages, uvicorn's startup, shutdown and errors, the MCP SDK and the powsybl (Java) logs. `pypowsybl_mcp.log` starts with the server's own messages logged while it started (the first 1000 at `LOG_LEVEL` or above); what libraries log before that only reaches stderr. Each line carries the UTC offset, and the MCP session when logged during a tool call (on a session's first call, from the moment its id is created). Each file is rotated every 10 MB and the rotated files are compressed (`.log.gz`); for each, the current file and the 10 most recent rotated ones are kept. Empty disables file logging; an unwritable directory is logged as a warning and the server keeps logging to stderr only. |
 | `LOG_LEVEL`          | `INFO`      | Minimum level logged, to stderr (from the start of the process) and to the log files (uvicorn included): `TRACE`, `DEBUG`, `INFO`, `SUCCESS`, `WARNING`, `ERROR` or `CRITICAL` (case does not matter). An invalid value is logged as a warning and `INFO` is used. |
@@ -31,8 +32,8 @@ directory), and fill in the values. All variables are optional unless marked **r
 |------------------------|-----------|-----------------------------------------------------------------------------------|
 | `OPENAI_API_KEY`       | *(unset)* | API key for the OpenAI-compatible endpoint. Required by `generate_python_script`. |
 | `OPENAI_BASE_URL`      | *(unset)* | Base URL of the OpenAI-compatible endpoint (leave empty for api.openai.com).      |
-| `OPENAI_DEFAULT_MODEL` | *(unset)* | Model name used by the code-generation agent (e.g. `gpt-4.1-mini`).               |
-| `AI_TIMEOUT`           | `90`      | Timeout in seconds for LLM calls.                                                 |
+| `OPENAI_DEFAULT_MODEL` | `gpt-5.1` | Model name used by the code-generation agent (e.g. `gpt-4.1-mini`).               |
+| `AI_TIMEOUT`           | `90`      | Timeout in seconds for the code generation of `generate_python_script`.           |
 
 ##### Docker
 

@@ -197,7 +197,7 @@ See [Tools Reference](tools_reference.md) for the complete catalog.
 | Tools not visible in client    | Client not restarted after config change | Restart the MCP client                                         |
 | `generate_python_script` fails | Missing or invalid `OPENAI_API_KEY`      | Set `OPENAI_API_KEY` in `.env`                                 |
 | Network lost after reconnect   | New MCP session = new server-side state  | Reload the network; see [Sessions & State](mcp_sessions.md)    |
-| Large file load times out      | Network file is very large               | Increase `AI_TIMEOUT` in `.env`                                |
+| `generate_python_script` times out | Slow LLM endpoint or long action history | Increase `AI_TIMEOUT` in `.env`                            |
 
 ---
 
