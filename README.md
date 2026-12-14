@@ -77,7 +77,13 @@ uv venv --python 3.13
 source .venv/bin/activate
 ```
 
-Install the server (the open-source `pypowsybl` backend is included by default):
+Install the server from PyPI (the open-source `pypowsybl` backend is included by default):
+
+```bash
+uv pip install pypowsybl-mcp
+```
+
+Or, from a clone of the repository, install it from source:
 
 ```bash
 uv pip install .
@@ -85,11 +91,13 @@ uv pip install .
 
 ## Configuration
 
-Copy the template and adjust the values for your environment:
+Write the configuration template to `.env`, then adjust the values for your environment:
 
 ```bash
-cp .env.template .env
+pypowsybl-mcp --env-template > .env
 ```
+
+This writes a commented template of every setting; it overwrites an existing `.env`.
 
 Minimal local configuration:
 
@@ -117,17 +125,27 @@ See [Configuration Reference](docs/configuration.md) for the full list.
 
 ### Local
 
-From the repository root:
+Start the server from the folder that holds your `.env` (it is also found in a parent folder). With the package
+installed in the active environment:
 
 ```bash
-uv run python -m pypowsybl_mcp.server
+pypowsybl-mcp
 ```
 
-If you already installed the package in an active environment, this also works:
+Without installing it first, `uvx` runs it straight from PyPI:
 
 ```bash
-python -m pypowsybl_mcp.server
+uvx pypowsybl-mcp
 ```
+
+From a clone of the repository:
+
+```bash
+uv run pypowsybl-mcp
+```
+
+`python -m pypowsybl_mcp.server` also works. `pypowsybl-mcp --version` prints the installed version, which the
+server also logs when it starts.
 
 The MCP endpoint is exposed over streamable HTTP at:
 
@@ -147,8 +165,11 @@ http://localhost:9992/download/<token>/<filename>
 docker compose up --build
 ```
 
-Useful notes:
+The container runs the `pypowsybl-mcp` command. Useful notes:
 
+- The server listens on `MCP_PORT` (default `9992`): set it in `.env`. The compose file uses the host's network, so
+  the port is opened directly on the host. Without compose, pass the port and publish it, e.g.
+  `docker run -e MCP_PORT=8080 -p 8080:8080 pypowsybl-mcp:latest`.
 - Put network files in `./data`; they are mounted in the container as `/app/data`.
 - Logs are written to `./logs/pypowsybl_mcp.log`, and the HTTP request lines to `./logs/access.log` (mounted as `/app/logs`, rotated every 10 MB, the 10 most recent rotated files kept, gzipped). `docker compose logs` shows both. Set `LOG_LEVEL` (default `INFO`) to change how much is logged, and `LOG_FORMAT=json` for a file that log collection tools can read; see [Configuration](docs/configuration.md).
 - Set `HOST_UID` and `HOST_GID` in `.env` if you need mounted files to keep the right ownership.

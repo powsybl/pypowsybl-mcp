@@ -517,13 +517,10 @@ def test_any_file_sink_error_falls_back_to_stderr(tmp_path, monkeypatch):
 
 
 def test_stderr_follows_log_level_from_import(tmp_path):
-    # A fresh interpreter, as the package sets stderr up when imported.
-    dotenv = tmp_path / ".env"
-    dotenv.write_text("LOG_LEVEL=WARNING\n")
+    # A fresh interpreter, as the package sets stderr up when imported; it
+    # runs in tmp_path, so it reads the test .env, not the repository's.
+    (tmp_path / ".env").write_text("LOG_LEVEL=WARNING\n")
     script = (
-        "import sys, dotenv\n"
-        "load = dotenv.load_dotenv\n"
-        "dotenv.load_dotenv = lambda **kwargs: load(sys.argv[1], **kwargs)\n"
         "import pypowsybl_mcp\n"
         "from loguru import logger\n"
         "logger.debug('import-time detail')\n"
@@ -531,9 +528,10 @@ def test_stderr_follows_log_level_from_import(tmp_path):
     )
 
     result = subprocess.run(
-        [sys.executable, "-c", script, str(dotenv)],
+        [sys.executable, "-c", script],
         capture_output=True,
         check=True,
+        cwd=tmp_path,
         text=True,
         timeout=120,
     )

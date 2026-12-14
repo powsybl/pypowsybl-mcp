@@ -50,9 +50,13 @@ dependencies = [
     "openai-agents[litellm]>=0.20",
     "pandas>=3.0.1",
     "pypowsybl==1.16.1",
+    "python-dotenv>=1.2.2",
     "starlette>=0.52.1",
     "tabulate>=0.10.0",
 ]
+
+[project.scripts]
+pypowsybl-mcp = "pypowsybl_mcp.server:cli"
 
 [project.optional-dependencies]
 dev = [
@@ -61,7 +65,7 @@ dev = [
     "pytest>=9.0.3",
     "pytest-asyncio>=1.4.0",
     "pytest-cov",
-    "ruff>=0.16.1",
+    "ruff==0.16.1",  # same version in CI (ci.yml reads it from here)
 ]
 
 # Plugins shipped with the server (pypowsybl_mcp/plugins/), loaded through the
@@ -85,6 +89,7 @@ exclude = ["data*", "logs*", "tests*", "docs*"]
 [tool.setuptools.package-data]
 pypowsybl_mcp = [
     "config/*.toml",
+    "config/env.template",
     "skills/*.md",
     "plugins/grid_extension/skills/*.md",
     "plugins/grid_extension/creation/*.json",

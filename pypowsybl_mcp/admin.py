@@ -38,7 +38,7 @@ from pypowsybl_mcp.utils.session_registry import SESSIONS, SessionRegistry
 SERVER_NAME = "pypowsybl-mcp"
 
 
-def _server_version() -> str:
+def server_version() -> str:
     try:
         return version("pypowsybl-mcp")
     except PackageNotFoundError:  # running from a source checkout
@@ -186,7 +186,7 @@ def build_snapshot(
     snapshot: dict[str, Any] = {
         "server": {
             "name": SERVER_NAME,
-            "version": _server_version(),
+            "version": server_version(),
             "pypowsybl_version": pp.__version__,
             "uptime_s": round(registry.uptime_s, 1),
             "started_at": _iso(registry.started_at),

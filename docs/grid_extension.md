@@ -22,7 +22,7 @@ The plugin is a module of the server, `pypowsybl_mcp/plugins/grid_extension/`, l
 - **Turned off** without uninstalling it, for a deployment that never builds equipment:
 
   ```bash
-  MCP_DISABLED_PLUGINS=grid_extension python -m pypowsybl_mcp.server
+  MCP_DISABLED_PLUGINS=grid_extension pypowsybl-mcp
   ```
 
   The tools, the skill and the admin route below then all disappear, keeping the tool list a model sees smaller.

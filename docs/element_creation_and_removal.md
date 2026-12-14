@@ -690,7 +690,7 @@ Both also run without anyone remembering to:
 |-------|-----------|-----------------------------------|
 | Server startup, grid extension active | the offline probe, as part of `startup_check()`, **only when pypowsybl differs from the snapshot** | a refused value is dropped from its profile, so callers get the server's refusal instead of pypowsybl's; a profile whose defaults, or every value of one field, are refused is disabled (schema-only fallback); all of it logged and in `enum_values` of `/admin/creation-coverage` |
 | Server startup, unless `MCP_CREATION_ONLINE_ENUM_CHECK=false` | the online comparison, in a background thread | reports only, in `enum_values.upstream` (`pending`, then `done` or `failed`) and the logs; never delays startup, never changes the profiles; offline, a warning |
-| CI (`.github/workflows/pytest.yaml`) | `scripts/creation_enums.py --check`, after the tests | fails the build on an unreviewed value |
+| CI (`.github/workflows/ci.yml`, `tests` job) | `scripts/creation_enums.py --check`, after the tests | fails the build on an unreviewed value |
 | Docker image build | `scripts/creation_enums.py --check` | fails the build on an unreviewed value; `--build-arg CHECK_CREATION_ENUMS=false` (or `CHECK_CREATION_ENUMS=false` for docker compose) skips it where GitHub cannot be reached |
 
 `scripts/creation_coverage.py --write` stays a manual step: the snapshot records the coverage someone reviewed, and

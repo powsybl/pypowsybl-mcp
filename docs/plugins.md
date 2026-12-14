@@ -68,7 +68,7 @@ A few things worth knowing about how this behaves in practice:
 uv pip install pypowsybl-mcp
 uv pip install some-published-plugin-package
 
-python -m pypowsybl_mcp.server
+pypowsybl-mcp
 ```
 
 On startup, the server logs one line per plugin it found:
@@ -81,7 +81,7 @@ Loaded resource/prompt plugin 'some_plugin_name'.
 To disable a plugin without uninstalling it:
 
 ```bash
-MCP_DISABLED_PLUGINS=some_plugin_name python -m pypowsybl_mcp.server
+MCP_DISABLED_PLUGINS=some_plugin_name pypowsybl-mcp
 ```
 
 ---
@@ -241,7 +241,7 @@ installed into.
 uv pip install -e /path/to/pypowsybl-mcp
 uv pip install -e /path/to/your-plugin-package
 
-python -m pypowsybl_mcp.server
+pypowsybl-mcp
 ```
 
 You should see `Loaded plugin 'my_tools'.` (and `Loaded resource/prompt plugin 'my_docs'.` if you added one) in the

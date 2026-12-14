@@ -11,9 +11,12 @@ Provides tools for network management, analysis execution, and grid visualizatio
 Uses MCPServer for simplified server implementation.
 """
 
+import argparse
 import os
 import signal
+import sys
 import threading
+from importlib.resources import files
 from pathlib import Path
 
 from loguru import logger
@@ -24,7 +27,7 @@ from starlette.requests import Request
 from starlette.responses import Response
 
 from pypowsybl_mcp import DEFAULT_PORT
-from pypowsybl_mcp.admin import register_admin_routes
+from pypowsybl_mcp.admin import register_admin_routes, server_version
 from pypowsybl_mcp.logging_setup import setup_logging, std_log_level
 from pypowsybl_mcp.plugins import (
     discover_and_load_plugins,
@@ -185,6 +188,7 @@ def _exit_on_sigterm(signum, frame):
 def main():
     """Check the configuration, register the tools and run the server."""
     setup_logging()
+    logger.info(f"Starting pypowsybl-mcp {server_version()}")
     # The MCP SDK hands its level to uvicorn, which sets it on its own loggers
     # when the server runs, overriding the root level set by setup_logging.
     mcp.settings.log_level = std_log_level()
@@ -223,5 +227,40 @@ def main():
             )
 
 
-if __name__ == "__main__":
+def env_template() -> str:
+    """Return the commented .env template shipped with the package."""
+    return (
+        files("pypowsybl_mcp")
+        .joinpath("config", "env.template")
+        .read_text(encoding="utf-8")
+    )
+
+
+def cli(argv: list[str] | None = None):
+    """Entry point of the ``pypowsybl-mcp`` command."""
+    parser = argparse.ArgumentParser(
+        prog="pypowsybl-mcp",
+        description="Run the PyPowsybl MCP server. Its settings are read from a "
+        ".env file in the current directory (or a parent one) and from the "
+        "environment.",
+    )
+    parser.add_argument(
+        "--version",
+        action="version",
+        version=f"%(prog)s {server_version()}",
+    )
+    parser.add_argument(
+        "--env-template",
+        action="store_true",
+        help="print a commented .env template and exit, "
+        "e.g. pypowsybl-mcp --env-template > .env",
+    )
+    args = parser.parse_args(argv)
+    if args.env_template:
+        sys.stdout.write(env_template())
+        return
     main()
+
+
+if __name__ == "__main__":
+    cli()
