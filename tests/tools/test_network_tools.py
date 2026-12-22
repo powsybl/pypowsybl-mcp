@@ -905,6 +905,43 @@ async def test_get_network_element_data_filter_sorted(network_tools, mock_ctx):
 
 
 @pytest.mark.asyncio
+async def test_get_network_element_data_sorts_without_conditions(
+    network_tools, mock_ctx
+):
+    proxy = network_tools.get_proxy("test-session")
+    mock_net = MagicMock()
+    mock_net.get_lines.return_value = pd.DataFrame(
+        {"i1": [150.0, float("nan"), 200.0, 10.0], "permanent_limit1": [100.0] * 4},
+        index=[f"l{i}" for i in range(4)],
+    )
+    mock_net.get_variant_ids.return_value = ["InitialState"]
+    proxy.networks["net1"] = mock_net
+
+    async def read(order_by):
+        return json.loads(
+            await network_tools.get_network_element_data(
+                network_id="net1",
+                element_type="line",
+                order_by=order_by,
+                limit=2,
+                ctx=mock_ctx,
+            )
+        )
+
+    data = await read("-loading_percent")
+    # The whole table is sorted before it is cut into pages; no row is dropped.
+    assert list(data["elements"]) == ["l2", "l0"]
+    assert data["matched_count"] == data["total_elements"] == 4
+    assert data["reliability"] == "UNVERIFIED_LOADFLOW"
+
+    # A direction alone, or a blank, has no field to apply to.
+    for order_by in ("desc", "-", " "):
+        data = await read(order_by)
+        assert data["success"] is False
+        assert "order_by" in data["error"]
+
+
+@pytest.mark.asyncio
 async def test_get_network_element_data_filter_respects_limit(network_tools, mock_ctx):
     """With a limit, filter mode returns only that page, not every matching line."""
     proxy = network_tools.get_proxy("test-session")

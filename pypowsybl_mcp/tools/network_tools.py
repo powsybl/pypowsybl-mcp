@@ -1604,7 +1604,7 @@ class NetworkTools(PyPowsyblTool):
                 p_abs, q_abs, unrated_sides. op: > >= < <= == != in not_in.
                 None: the whole table.
             order_by (str, optional): "-field" descending, "field" ascending.
-                Default: the first condition's field, descending.
+                Default with conditions: the first one's field, descending.
             attach (list[str], optional): Extra columns: "current_limits" (A),
                 "geotags" (country, regionCvg), "voltage_limits" (buses, kV),
                 "load_detail" (fixed/variable p0, q0), "entsoe_category"
@@ -1613,12 +1613,13 @@ class NetworkTools(PyPowsyblTool):
                 "none" (islands included).
             get_only_ids (bool): Return the ids only. Default False.
             return_as (str): "inline" (default) or "artifact_csv" / "artifact_json".
-            limit, cursor: Pagination; a filtered read always paginates.
+            limit, cursor: Pagination; a filtered or sorted read always paginates.
 
         Returns:
-            str: JSON with the elements page (or the artifact); with conditions,
-            also total_elements and matched_count. loading_percent is max(|i1|,
-            |i2|) / permanent limit x 100 on branches, |p| / max_p on generators.
+            str: JSON with the elements page (or the artifact); with conditions
+            or order_by, also total_elements and matched_count. loading_percent is
+            max(|i1|, |i2|) / permanent limit x 100 on branches, |p| / max_p on
+            generators.
         """
         try:
             proxy, network_id, network = self.resolve_network(ctx, network_id)
@@ -1846,7 +1847,7 @@ class NetworkTools(PyPowsyblTool):
                 f"Retrieved {total_elements} {element_type} from network '{network_id}'"
             )
 
-            if conditions is not None:
+            if conditions is not None or order_by:
                 try:
                     filtered_df = apply_element_filter(
                         elements_df,
