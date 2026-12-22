@@ -59,8 +59,10 @@ run_security_analysis(
   `violation_types_breakdown` and `all_violations_count` (before them). Never
   recount them from the ranked lists, which are capped.
 * **`ranked_violations`** is the worst-first table across every contingency,
-  with each element's loading and overload in percent. A monitored element
-  that appears under several contingencies is a structural weak point.
+  with each element's loading and overload in percent. The worst is the
+  furthest past its limit: for a low voltage, the lowest loading (75 % is worse
+  than 99 %, and its overload is negative). A monitored element that appears
+  under several contingencies is a structural weak point.
 * The limit reported can be a temporary limit, not only the permanent one.
 * An empty `ranked_violations` with violations still counted: the problems are
   voltage ones (or filtered out). Look at `violation_types_breakdown`.

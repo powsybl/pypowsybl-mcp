@@ -328,11 +328,25 @@ class SecurityTools(PyPowsyblTool):
         return ranked_contingencies, total_violations
 
     @staticmethod
+    def _severity(violation: dict) -> float:
+        """How bad a violation is: 100 at its limit, more the further past it.
+
+        A low voltage gets worse as its loading (value / limit) goes down, so it is
+        mirrored around 100. Without a real loading (infinite limit): the lowest.
+        """
+        loading = violation["loading_percent"]
+        if loading is None:
+            return float("-inf")
+        if violation.get("limit_type") == "LOW_VOLTAGE":
+            return 200.0 - loading
+        return loading
+
+    @staticmethod
     def _flatten_ranked_violations(
         ranked_contingencies: list[dict],
         top_violations: int | None,
     ) -> list[dict]:
-        """Gather every violation into one flat list, most loaded first.
+        """Gather every violation into one flat list, worst first (see _severity).
 
         Each row remembers the contingency it comes from, so the list reads like
         a simple table. Rows without a real loading (infinite limit) go to the
@@ -353,14 +367,7 @@ class SecurityTools(PyPowsyblTool):
                     }
                 )
 
-        flat.sort(
-            key=lambda v: (
-                v["loading_percent"]
-                if v["loading_percent"] is not None
-                else float("-inf")
-            ),
-            reverse=True,
-        )
+        flat.sort(key=SecurityTools._severity, reverse=True)
         return flat if top_violations is None else flat[:top_violations]
 
     async def run_security_analysis(
@@ -409,7 +416,8 @@ class SecurityTools(PyPowsyblTool):
             str: JSON with pre_contingency (N status, violations),
             post_contingency (total_contingencies, contingencies_with_violations,
             total_violations, violation_types_breakdown, all_violations_count),
-            ranked_violations (most loaded first, loading and overload in %),
+            ranked_violations (furthest past their limit first, loading and
+            overload in %; a low voltage has a loading below 100),
             and top_violating_contingencies or contingencies_with_violations.
         """
         try:
