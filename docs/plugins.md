@@ -218,6 +218,9 @@ To publish a [skill](../README.md#skills-and-server-instructions) (a `<name>/SKI
 does, through the MCP Skills extension and as a prompt, call `SKILLS.publish(mcp, SKILL_DIR)` in the same function, with
 `from pypowsybl_mcp.utils.skills import SKILLS`.
 
+The skill files are checked strictly: the frontmatter must be valid YAML, so quote a description that contains `: `, and
+a skill directory must not contain symbolic links. An invalid skill is reported in the log and not published.
+
 ##### 4. Declare your entry points
 
 ```toml

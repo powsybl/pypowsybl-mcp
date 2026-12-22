@@ -106,6 +106,18 @@ async def test_the_skill_is_also_a_prompt(directory):
 
 
 @pytest.mark.asyncio
+async def test_a_skill_under_a_folder_with_a_space_is_published(directory):
+    """Its URI is percent-encoded, its path in the catalog is not."""
+    library, mcp = _server()
+    _write_skill(directory / "alpha" / "my examples", "nested")
+
+    assert set(library.publish(mcp, directory)) == {"alpha", "beta", "nested"}
+
+    prompt = await mcp.get_prompt("nested")
+    assert prompt.messages[0].content.text == SKILL_MD.format(name="nested")
+
+
+@pytest.mark.asyncio
 async def test_an_invalid_or_duplicate_skill_publishes_nothing(
     directory, tmp_path_factory
 ):

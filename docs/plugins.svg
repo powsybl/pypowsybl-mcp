@@ -78,7 +78,7 @@
         <text x="422" y="395" text-anchor="middle">code_export</text>
     </g>
     <text x="90" y="422" font-size="10" font-family="SFMono-Regular, Consolas, Menlo, monospace" fill="#475569">
-        register_skill_resources_and_prompts(mcp)
+        SKILLS.publish(mcp, SKILLS_DIR)
     </text>
     <text x="90" y="438" font-size="10.5" fill="#64748b">→ built-in skills exposed as resources &amp; prompts</text>
 

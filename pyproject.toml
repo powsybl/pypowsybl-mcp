@@ -42,6 +42,8 @@ dependencies = [
     "httpx2>=2.5.0",
     "loguru>=0.7.3",
     "markdownify>=1.2.2",
+    # Pinned: the Skills extension (see utils/skills.py) is in beta, and its API may
+    # change in any 2.x minor release.
     "mcp[skills]==2.4.0",
     # openai-agents 0.21+ requires openai>=3, which every released litellm still caps
     # at <3: resolving it would silently downgrade litellm by ~15 minor versions.

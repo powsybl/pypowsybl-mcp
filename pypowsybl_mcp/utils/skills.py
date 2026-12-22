@@ -26,6 +26,7 @@ URI for one release (``LEGACY_NAMES``), so that current clients keep working.
 
 from pathlib import Path
 from typing import Any
+from urllib.parse import unquote
 
 from mcp.extensions.skills.catalog import SkillCatalog
 from mcp.extensions.skills.server import Skills
@@ -68,7 +69,7 @@ class SkillLibrary:
         added = SkillCatalog(directory)
         self.catalog = SkillCatalog(self.catalog, added)
         for uri, skill in added.skills.items():
-            text = str(added.files[uri.removeprefix("skill://")])
+            text = str(added.files[unquote(uri.removeprefix("skill://"))])
             _add_prompt_and_legacy_uri(mcp, skill, text)
         return [skill.name for skill in added.skills.values()]
 
