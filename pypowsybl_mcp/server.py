@@ -83,8 +83,11 @@ equipment) when its plugin is loaded.
 # instantiate an MCP server client
 # Sessions hold state across tool calls, so stateless protocol versions are
 # refused (see utils/stateful_sessions.py).
+# The version is sent in the handshake: a client that caches the skills compares
+# it to know whether its copy may be out of date.
 mcp = MCPServer(
     "PyPowsybl MCP Server",
+    version=server_version(),
     instructions=SERVER_INSTRUCTIONS,
     middleware=[require_stateful_session],
 )

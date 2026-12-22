@@ -434,3 +434,15 @@ def test_cli_without_options_runs_the_server():
         cli([])
 
     mock_main.assert_called_once_with()
+
+
+@pytest.mark.asyncio
+async def test_the_handshake_announces_the_server_version():
+    # Clients that cache the skills compare it with the version they cached.
+    from mcp.client import Client
+
+    from pypowsybl_mcp.admin import server_version
+    from pypowsybl_mcp.server import mcp as server
+
+    async with Client(server, mode="legacy") as client:
+        assert client.server_info.version == server_version() != ""
