@@ -303,7 +303,8 @@ Each skill is exposed in two ways:
   - `skill://<name>/<path>` for each other file of the skill (e.g. `references/policy.md`).
 
   The files are read once at startup and served from memory, so what a client reads always matches the manifest.
-  `skills://skills/<name>`, the earlier URI of `SKILL.md`, is kept for one release.
+  The earlier URIs `skills://skills/element-types`, `skills://skills/remote-resource` and
+  `skills://skills/grid-extension` are kept for one release.
 - **MCP prompt** named after the skill. Clients like Claude Code surface it as a slash command (e.g.
   `/mcp__<server-name>__pypowsybl-remote-resource`) to inject the instructions into the conversation.
 

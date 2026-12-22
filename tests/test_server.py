@@ -129,11 +129,18 @@ async def test_skill_resources_and_prompts_registered():
     contents = list(await test_mcp.read_resource(skill_uri))
     assert "get_online_resource" in contents[0].content
 
-    # The earlier URI scheme is kept for one release
-    legacy = "skills://skills/pypowsybl-remote-resource"
-    assert by_uri[legacy].description == by_uri[skill_uri].description
-    (legacy_content,) = list(await test_mcp.read_resource(legacy))
-    assert legacy_content.content == contents[0].content
+    # The URIs of release 0.1.0, with the names of that time, are kept for one release
+    assert {uri for uri in by_uri if uri.startswith("skills://")} == {
+        "skills://skills/element-types",
+        "skills://skills/remote-resource",
+    }
+    for old_name in ("element-types", "remote-resource"):
+        legacy = f"skills://skills/{old_name}"
+        current = f"skill://pypowsybl-{old_name}/SKILL.md"
+        assert by_uri[legacy].description == by_uri[current].description
+        (legacy_content,) = list(await test_mcp.read_resource(legacy))
+        (current_content,) = list(await test_mcp.read_resource(current))
+        assert legacy_content.content == current_content.content
 
     # Skills are also exposed as prompts (slash commands in Claude Code)
     prompts = await test_mcp.list_prompts()

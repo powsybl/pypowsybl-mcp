@@ -86,7 +86,7 @@ async def test_the_skill_is_a_resource_and_a_prompt(proxies):
     assert {
         "skill://pypowsybl-grid-extension/SKILL.md",
         "skill://pypowsybl-grid-extension/_manifest",
-        "skills://skills/pypowsybl-grid-extension",
+        "skills://skills/grid-extension",
     } <= resources
     assert "pypowsybl-grid-extension" in {
         item.name for item in await mcp.list_prompts()

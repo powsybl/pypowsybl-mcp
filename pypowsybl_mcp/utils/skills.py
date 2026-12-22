@@ -22,9 +22,9 @@ served, following the convention FastMCP clients read
 
 The files are read once, at startup, and served from memory, so the bytes a
 client reads are always the bytes the manifest hashed. Each skill is also
-published as an MCP prompt named after it (a slash command in Claude Code),
-and its SKILL.md under the earlier ``skills://skills/<name>`` URI, kept for one
-release so that current clients keep working.
+published as an MCP prompt named after it (a slash command in Claude Code).
+The skills of release 0.1.0 also keep their earlier ``skills://skills/<old name>``
+URI for one release (``LEGACY_NAMES``), so that current clients keep working.
 """
 
 import hashlib
@@ -39,6 +39,14 @@ from mcp.server.mcpserver.resources import BinaryResource, TextResource
 
 SKILL_FILE = "SKILL.md"
 MANIFEST = "_manifest"
+
+#: skills published by release 0.1.0 as skills://skills/<old name>, before they
+#: were renamed; newer skills never had such a URI
+LEGACY_NAMES = {
+    "pypowsybl-element-types": "element-types",
+    "pypowsybl-grid-extension": "grid-extension",
+    "pypowsybl-remote-resource": "remote-resource",
+}
 
 #: media types of the files a skill usually holds; anything else is binary
 _TEXT_TYPES = {
@@ -206,15 +214,16 @@ def register_skill(mcp: MCPServer, skill_dir: Path) -> Skill:
                 )
             )
 
-    # Earlier URI scheme, kept for one release.
-    mcp.add_resource(
-        _resource(
-            f"skills://skills/{skill.name}",
-            skill.name,
-            skill.description,
-            skill_md,
+    # Earlier URI, kept for one release.
+    if (legacy_name := LEGACY_NAMES.get(skill.name)) is not None:
+        mcp.add_resource(
+            _resource(
+                f"skills://skills/{legacy_name}",
+                legacy_name,
+                skill.description,
+                skill_md,
+            )
         )
-    )
     text = skill_md.data.decode("utf-8")
     mcp.add_prompt(
         Prompt.from_function(

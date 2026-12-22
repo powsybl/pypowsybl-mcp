@@ -130,11 +130,13 @@ async def test_a_binary_file_is_served_as_a_blob(library):
 
 
 @pytest.mark.asyncio
-async def test_the_skill_is_also_a_prompt_and_a_legacy_resource(library):
+async def test_the_skill_is_also_a_prompt(library):
     mcp = MCPServer("TestServer")
     register_skill(mcp, library / "beta")
 
     skill_md = (library / "beta" / "SKILL.md").read_text()
     prompt = await mcp.get_prompt("beta")
     assert prompt.messages[0].content.text == skill_md
-    assert await _read_bytes(mcp, "skills://skills/beta") == skill_md.encode()
+    # a skill that never had an earlier URI does not get one
+    uris = [str(resource.uri) for resource in await mcp.list_resources()]
+    assert uris == ["skill://beta/SKILL.md", "skill://beta/_manifest"]
