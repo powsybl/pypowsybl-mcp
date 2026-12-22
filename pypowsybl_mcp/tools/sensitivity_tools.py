@@ -79,8 +79,7 @@ class SensitivityTools(PyPowsyblTool):
     ) -> str:
         """
         Compute DC sensitivities of branch active power flows to injections (MW of
-        flow per MW), optionally after contingencies. Uses pypowsybl's default
-        load-flow parameters. To choose between the sensitivity tools, find the ids
+        flow per MW), in the N state. Uses pypowsybl's default load-flow parameters. To choose between the sensitivity tools, find the ids
         and read the matrices, see the pypowsybl-sensitivity skill.
 
         Args:
@@ -93,8 +92,8 @@ class SensitivityTools(PyPowsyblTool):
                 "type": "country" | "empty", "country", "key_type":
                 "GENERATOR_TARGET_P" | "GENERATOR_MAX_P" | "LOAD_P0",
                 "injections": [ids]}.
-            contingencies (list[str], optional): Element ids, for the
-                post-contingency sensitivities.
+            contingencies (list[str], optional): Element ids. Simulated, but their
+                results are not returned: the matrices are those of the N state.
             limit, cursor: Paginated JSON. Without limit: markdown.
 
         Returns:
@@ -399,8 +398,8 @@ class SensitivityTools(PyPowsyblTool):
             network_id (str, optional): Default: the current network.
             matrix_id (str): Name of the matrix. Default "custom".
             ac (bool): AC if True, DC if False (default).
-            contingencies (list[str], optional): Element ids, for the
-                post-contingency sensitivities next to the N ones.
+            contingencies (list[str], optional): Element ids. Simulated, but their
+                results are not returned: the matrices are those of the N state.
             limit, cursor: Paginated JSON. Without limit: markdown.
         """
         try:

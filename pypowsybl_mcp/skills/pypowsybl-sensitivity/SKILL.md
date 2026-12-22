@@ -22,9 +22,13 @@ Every lever you recommend must then be simulated (section 4).
 | Any other output/input pair (reactive flow, a shunt, ...) | `run_custom_sensitivity_analysis` | depends on the pair |
 
 All of them use pypowsybl's default load-flow parameters, not the session's;
-the DC tool only takes `distributed_slack`. `run_dc_sensitivity_analysis` and
-`run_custom_sensitivity_analysis` also take `contingencies` (element ids) to
-get the post-contingency sensitivities next to the N ones.
+the DC tool only takes `distributed_slack`.
+
+The matrices are always those of the N state, even with the `contingencies`
+argument of `run_dc_sensitivity_analysis` and `run_custom_sensitivity_analysis`:
+never report them as post-contingency values. For the sensitivities after an
+outage, take the element out in a cloned variant (see the `pypowsybl-variants`
+skill) and run the analysis there.
 
 For the accepted values of `sensitivity_function_type` and
 `sensitivity_variable_type` in the custom analysis, fetch
