@@ -12,8 +12,8 @@ description: How to run and read a load flow with the PyPowsybl MCP server - che
    `set_loadflow_provider(name)`, then call `get_loadflow_provider_info()` again
    to confirm: a provider that rejects the session's parameters is not set.
 2. `get_loadflow_params()` shows the session's parameters.
-   `update_loadflow_params(...)` changes them, `restore_default_loadflow_param()`
-   resets them. When a call returns `provider_warnings` (parameters the provider
+   `update_loadflow_params(...)` changes them. `restore_default_loadflow_param()`
+   resets them all, and the provider too, to the server's configuration. When a call returns `provider_warnings` (parameters the provider
    ignores or replaces), mention them in the answer.
 
 Only `run_loadflow`, `check_voltage_violations` and `check_current_violations`
@@ -34,7 +34,10 @@ parameters, say so when you report their results.
     `update_loadflow_params(component_mode="MAIN_SYNCHRONOUS")`;
   * to diagnose, `use_reactive_limits=False`.
 
-  Restore the parameters afterwards with `restore_default_loadflow_param()`.
+  Before the retry, note the current values from `get_loadflow_params()`.
+  Afterwards, set back those you changed with `update_loadflow_params`. Do not
+  use `restore_default_loadflow_param()` for this: it would also discard the
+  user's other parameters and provider.
 * `run_loadflow` returns only 10 sample buses (`v_mag` in kV). They are not the
   voltage picture of the grid. Use the checks below.
 

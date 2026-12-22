@@ -194,7 +194,10 @@ class LoadflowTools(PyPowsyblTool):
         self,
         ctx: Context = None,
     ) -> str:
-        """Restore default loadflow parameters"""
+        """
+        Reset all the session's load-flow parameters, and its provider, to the
+        server's configuration. To undo one change, use update_loadflow_params.
+        """
         session_id = get_session_id(ctx)
 
         logger.info("Restoring load flow parameters to default")
