@@ -10,6 +10,8 @@ import importlib.metadata
 
 import pytest
 from cachetools import TTLCache
+from mcp.client import Client
+from mcp.extensions.skills.types import LIST_SKILLS, ListSkillsRequestParams
 from mcp.server.mcpserver import MCPServer
 from starlette.testclient import TestClient
 
@@ -20,6 +22,7 @@ from pypowsybl_mcp.plugins import (
 )
 from pypowsybl_mcp.plugins.grid_extension import plugin
 from pypowsybl_mcp.plugins.grid_extension.creation import drift
+from pypowsybl_mcp.utils.skills import SkillLibrary
 
 TOKEN = "test-admin-token"
 TOOLS = {
@@ -77,20 +80,23 @@ async def test_the_plugin_can_be_disabled(proxies, monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_the_skill_is_a_resource_and_a_prompt(proxies):
-    mcp = MCPServer("TestServer")
+async def test_the_skill_is_published_and_a_prompt(proxies, monkeypatch):
+    skills = SkillLibrary()
+    monkeypatch.setattr(plugin, "SKILLS", skills)
+    mcp = MCPServer("TestServer", extensions=[skills.extension])
 
     plugin.register_plugin_resources(mcp, proxies)
 
-    resources = {str(item.uri) for item in await mcp.list_resources()}
-    assert {
-        "skill://pypowsybl-grid-extension/SKILL.md",
-        "skill://pypowsybl-grid-extension/_manifest",
-        "skills://skills/grid-extension",
-    } <= resources
-    assert "pypowsybl-grid-extension" in {
-        item.name for item in await mcp.list_prompts()
-    }
+    async with Client(mcp, mode="legacy") as client:
+        listed = await client.request(LIST_SKILLS, ListSkillsRequestParams())
+        assert [skill.name for skill in listed.skills] == ["pypowsybl-grid-extension"]
+        resources = {str(r.uri) for r in (await client.list_resources()).resources}
+        assert {
+            "skill://pypowsybl-grid-extension/SKILL.md",
+            "skills://skills/grid-extension",
+        } <= resources
+        prompts = (await client.list_prompts()).prompts
+        assert [prompt.name for prompt in prompts] == ["pypowsybl-grid-extension"]
 
 
 @pytest.mark.parametrize(

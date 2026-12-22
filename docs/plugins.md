@@ -214,6 +214,10 @@ def register_plugin_resources(mcp: MCPServer, pypowsybl_proxies: TTLCache) -> No
     )
 ```
 
+To publish a [skill](../README.md#skills-and-server-instructions) (a `<name>/SKILL.md` directory) the way the host
+does, through the MCP Skills extension and as a prompt, call `SKILLS.publish(mcp, SKILL_DIR)` in the same function, with
+`from pypowsybl_mcp.utils.skills import SKILLS`.
+
 ##### 4. Declare your entry points
 
 ```toml

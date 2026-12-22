@@ -4,21 +4,17 @@
 #  file, You can obtain one at http://mozilla.org/MPL/2.0/.
 #  SPDX-License-Identifier: MPL-2.0
 
-"""Skill directories published as skill:// resources with a _manifest."""
+"""Skill directories published through the MCP Skills extension, and as prompts."""
 
 import base64
 import hashlib
-import json
 
 import pytest
+from mcp.client import Client
+from mcp.extensions.skills.types import LIST_SKILLS, ListSkillsRequestParams
 from mcp.server.mcpserver import MCPServer
 
-from pypowsybl_mcp.utils.skills import (
-    load_skill,
-    register_skill,
-    register_skill_library,
-    skill_dirs,
-)
+from pypowsybl_mcp.utils.skills import SkillLibrary
 
 SKILL_MD = "---\nname: {name}\ndescription: Does {name} things. Use when testing.\n---\n\n# Body\n"
 
@@ -34,16 +30,17 @@ def _write_skill(root, name, extra=None):
     return skill_dir
 
 
-async def _read_bytes(mcp, uri):
-    """The bytes a client gets back, as FastMCP's read_skill() decodes them."""
-    (content,) = list(await mcp.read_resource(uri))
-    if isinstance(content.content, str):
-        return content.content.encode("utf-8")
-    return content.content
+def _server():
+    library = SkillLibrary()
+    return library, MCPServer("TestServer", extensions=[library.extension])
+
+
+async def _list_skills(client):
+    return (await client.request(LIST_SKILLS, ListSkillsRequestParams())).skills
 
 
 @pytest.fixture
-def library(tmp_path):
+def directory(tmp_path):
     _write_skill(
         tmp_path,
         "alpha",
@@ -59,84 +56,68 @@ def library(tmp_path):
     return tmp_path
 
 
-def test_skill_dirs_are_the_directories_holding_a_skill_md(library):
-    assert [path.name for path in skill_dirs(library)] == ["alpha", "beta"]
+@pytest.mark.asyncio
+async def test_every_file_is_served_as_the_listing_describes_it(directory):
+    library, mcp = _server()
+    assert library.publish(mcp, directory) == ["alpha", "beta"]
 
+    async with Client(mcp, mode="legacy") as client:
+        alpha, beta = await _list_skills(client)
+        assert (alpha.name, beta.name) == ("alpha", "beta")
+        assert alpha.description == "Does alpha things. Use when testing."
 
-def test_a_skill_lists_skill_md_first_and_skips_hidden_files(library):
-    skill = load_skill(library / "alpha")
-
-    assert skill.name == "alpha"
-    assert skill.description == "Does alpha things. Use when testing."
-    assert [file.path for file in skill.files] == [
-        "SKILL.md",
-        "assets/logo.bin",
-        "references/policy.md",
-    ]
-
-
-def test_the_frontmatter_name_must_match_the_directory(tmp_path):
-    skill_dir = _write_skill(tmp_path, "gamma")
-    (skill_dir / "SKILL.md").write_text(SKILL_MD.format(name="other"))
-
-    with pytest.raises(ValueError, match="'other' is not 'gamma'"):
-        load_skill(skill_dir)
-
-
-def test_a_skill_needs_a_description(tmp_path):
-    skill_dir = _write_skill(tmp_path, "delta")
-    (skill_dir / "SKILL.md").write_text("---\nname: delta\n---\n")
-
-    with pytest.raises(ValueError, match="no description"):
-        load_skill(skill_dir)
+        prefix = "skill://alpha/"
+        paths = {file.uri.removeprefix(prefix) for file in alpha.resources}
+        assert paths == {"SKILL.md", "assets/logo.bin", "references/policy.md"}
+        for file in alpha.resources:
+            (content,) = (await client.read_resource(file.uri)).contents
+            data = (
+                base64.b64decode(content.blob)
+                if hasattr(content, "blob")
+                else content.text.encode("utf-8")
+            )
+            path = file.uri.removeprefix(prefix)
+            assert data == (directory / "alpha" / path).read_bytes()
+            assert file.size == len(data)
+            assert file.digest == f"sha256:{hashlib.sha256(data).hexdigest()}"
 
 
 @pytest.mark.asyncio
-async def test_every_file_is_served_as_the_manifest_describes_it(library):
-    mcp = MCPServer("TestServer")
-    assert register_skill_library(mcp, library) == ["alpha", "beta"]
+async def test_a_skill_added_while_clients_are_connected_is_listed(directory):
+    library, mcp = _server()
+    library.publish(mcp, directory / "alpha")
 
-    listed = {str(resource.uri): resource for resource in await mcp.list_resources()}
-    assert listed["skill://alpha/SKILL.md"].description == (
-        "Does alpha things. Use when testing."
-    )
-    assert listed["skill://alpha/SKILL.md"].mime_type == "text/markdown"
-    assert listed["skill://alpha/_manifest"].mime_type == "application/json"
-
-    manifest = json.loads(await _read_bytes(mcp, "skill://alpha/_manifest"))
-    assert manifest["skill"] == "alpha"
-    assert [entry["path"] for entry in manifest["files"]] == [
-        "SKILL.md",
-        "assets/logo.bin",
-        "references/policy.md",
-    ]
-    for entry in manifest["files"]:
-        data = await _read_bytes(mcp, f"skill://alpha/{entry['path']}")
-        assert data == (library / "alpha" / entry["path"]).read_bytes()
-        assert entry["size"] == len(data)
-        assert entry["hash"] == f"sha256:{hashlib.sha256(data).hexdigest()}"
+    async with Client(mcp, mode="legacy") as client:
+        assert [skill.name for skill in await _list_skills(client)] == ["alpha"]
+        library.publish(mcp, directory / "beta")
+        assert [skill.name for skill in await _list_skills(client)] == ["alpha", "beta"]
 
 
 @pytest.mark.asyncio
-async def test_a_binary_file_is_served_as_a_blob(library):
-    mcp = MCPServer("TestServer")
-    register_skill_library(mcp, library)
+async def test_the_skill_is_also_a_prompt(directory):
+    library, mcp = _server()
+    library.publish(mcp, directory)
 
-    (content,) = list(await mcp.read_resource("skill://alpha/assets/logo.bin"))
-    assert content.mime_type == "application/octet-stream"
-    assert content.content == bytes(range(256))
-    # what a client receives over the wire
-    assert base64.b64encode(content.content)
+    for name in ("alpha", "beta"):
+        prompt = await mcp.get_prompt(name)
+        skill_md = (directory / name / "SKILL.md").read_text()
+        assert prompt.messages[0].content.text == skill_md
+    assert not any(prompt.arguments for prompt in await mcp.list_prompts())
 
 
 @pytest.mark.asyncio
-async def test_the_skill_is_also_a_prompt(library):
-    mcp = MCPServer("TestServer")
-    register_skill(mcp, library / "beta")
+async def test_an_invalid_or_duplicate_skill_publishes_nothing(
+    directory, tmp_path_factory
+):
+    library, mcp = _server()
+    library.publish(mcp, directory / "beta")
+    other = _write_skill(tmp_path_factory.mktemp("invalid"), "gamma")
+    (other / "SKILL.md").write_text(SKILL_MD.format(name="other"))
 
-    skill_md = (library / "beta" / "SKILL.md").read_text()
-    prompt = await mcp.get_prompt("beta")
-    assert prompt.messages[0].content.text == skill_md
-    # a skill that never had an earlier URI does not get one
-    uris = [str(resource.uri) for resource in await mcp.list_resources()]
-    assert uris == ["skill://beta/SKILL.md", "skill://beta/_manifest"]
+    with pytest.raises(ValueError, match="name must be 'gamma'"):
+        library.publish(mcp, other)
+    with pytest.raises(ValueError, match="more than one source"):
+        library.publish(mcp, directory)  # beta again, with alpha
+
+    assert [skill.name for skill in library.catalog.skills.values()] == ["beta"]
+    assert [prompt.name for prompt in await mcp.list_prompts()] == ["beta"]

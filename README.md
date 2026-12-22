@@ -294,15 +294,15 @@ and `description` frontmatter:
 
 Each skill is exposed in two ways:
 
-- **MCP resources**, listed by `resources/list` and readable by any client supporting `resources/read`, following the
-  convention FastMCP clients read (`list_skill_resources()`, `read_skill()`):
-  - `skill://<name>/SKILL.md`, the skill, with its description as the resource description;
-  - `skill://<name>/_manifest`, JSON listing each file of the skill with its size and SHA-256 hash
-    (`{"skill": "<name>", "files": [{"path": "SKILL.md", "size": 1234, "hash": "sha256:<hex>"}]}`), so a client can
-    tell whether its cached copy is current without downloading the skill;
-  - `skill://<name>/<path>` for each other file of the skill (e.g. `references/policy.md`).
+- **MCP Skills extension** ([SEP-2640](https://github.com/modelcontextprotocol/modelcontextprotocol/pull/2640), in
+  beta in the MCP SDK):
+  - `skills/list` and `skills/get` return each skill's frontmatter and its files, with their size and SHA-256 digest, so
+    a client can tell whether its cached copy is current without downloading the skill;
+  - `skill://<name>/SKILL.md`, and `skill://<name>/<path>` for each other file of the skill (e.g.
+    `references/policy.md`), are resources. They are also listed by `resources/list`, so any client supporting
+    `resources/read` can read them.
 
-  The files are read once at startup and served from memory, so what a client reads always matches the manifest.
+  The files are read once at startup and served from memory, so what a client reads always matches the digests.
   The earlier URIs `skills://skills/element-types`, `skills://skills/remote-resource` and
   `skills://skills/grid-extension` are kept for one release.
 - **MCP prompt** named after the skill. Clients like Claude Code surface it as a slash command (e.g.

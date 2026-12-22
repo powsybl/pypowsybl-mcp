@@ -54,7 +54,7 @@ from pypowsybl_mcp.utils.download_utils import (
 )
 from pypowsybl_mcp.utils.instrumentation import instrument_tool_calls
 from pypowsybl_mcp.utils.session_registry import SESSIONS
-from pypowsybl_mcp.utils.skills import register_skill_library
+from pypowsybl_mcp.utils.skills import SKILLS
 from pypowsybl_mcp.utils.stateful_sessions import require_stateful_session
 
 # Short rules that hold for every use of the server, sent to clients once at
@@ -90,6 +90,7 @@ mcp = MCPServer(
     version=server_version(),
     instructions=SERVER_INSTRUCTIONS,
     middleware=[require_stateful_session],
+    extensions=[SKILLS.extension],
 )
 
 # Create pypowsybl proxy instances
@@ -103,18 +104,11 @@ pypowsybl_proxies: ThreadSafeTTLCache[str, PyPowsyblMCPServerProxy] = (
 
 # Resources
 # Skills follow the Agent Skills layout read by Claude and pydantic-ai,
-# skills/<name>/SKILL.md, and are published as skill:// resources with a
-# _manifest (see utils/skills.py).
+# skills/<name>/SKILL.md, and are published through the MCP Skills extension
+# (see utils/skills.py). Plugins add theirs the same way.
 SKILLS_DIR = Path(__file__).parent / "skills"
 
-
-def register_skill_resources_and_prompts(mcp: MCPServer):
-    """Publish each skill of SKILLS_DIR as resources and a prompt."""
-    register_skill_library(mcp, SKILLS_DIR)
-
-
-# Resources
-register_skill_resources_and_prompts(mcp)
+SKILLS.publish(mcp, SKILLS_DIR)
 discover_and_load_resource_plugins(mcp, pypowsybl_proxies)
 
 

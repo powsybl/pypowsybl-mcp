@@ -14,6 +14,9 @@ from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import pytest
+from mcp.client import Client
+from mcp.extensions.skills.catalog import SkillCatalog
+from mcp.extensions.skills.types import LIST_SKILLS, ListSkillsRequestParams
 from mcp.server.mcpserver import MCPServer
 
 import pypowsybl_mcp
@@ -86,9 +89,8 @@ async def test_tool_descriptions_stay_short():
 def _all_skills():
     from pypowsybl_mcp.plugins.grid_extension.plugin import SKILL_DIR
     from pypowsybl_mcp.server import SKILLS_DIR
-    from pypowsybl_mcp.utils.skills import load_skill, skill_dirs
 
-    return [load_skill(path) for path in [*skill_dirs(SKILLS_DIR), SKILL_DIR]]
+    return list(SkillCatalog(SKILLS_DIR, SKILL_DIR).skills.values())
 
 
 def test_skills_follow_the_agent_skills_layout():
@@ -97,7 +99,7 @@ def test_skills_follow_the_agent_skills_layout():
 
     # no skill left as a loose markdown file
     assert not list(SKILLS_DIR.glob("*.md"))
-    skills = _all_skills()  # load_skill checks the name against the directory
+    skills = _all_skills()  # SkillCatalog checks the name against the directory
     assert len(skills) == 7
     for skill in skills:
         assert re.fullmatch(r"pypowsybl-[a-z0-9]+(-[a-z0-9]+)*", skill.name)
@@ -126,41 +128,41 @@ def test_the_server_instructions_name_every_skill():
 
 
 @pytest.mark.asyncio
-async def test_skill_resources_and_prompts_registered():
-    from pypowsybl_mcp.server import register_skill_resources_and_prompts
+async def test_a_client_reads_every_skill_on_a_stateful_connection():
+    """The plugin's skill included, although it is added after the server is created."""
+    from pypowsybl_mcp.server import mcp as server
 
-    test_mcp = MCPServer("TestServer")
-    register_skill_resources_and_prompts(test_mcp)
+    async with Client(server, mode="legacy") as client:
+        assert "io.modelcontextprotocol/skills" in client.server_capabilities.extensions
+        listed = await client.request(LIST_SKILLS, ListSkillsRequestParams())
+        assert {skill.name for skill in listed.skills} == {
+            skill.name for skill in _all_skills()
+        }
 
-    # Skills are exposed as concrete resources, discoverable via resources/list
-    resources = await test_mcp.list_resources()
-    by_uri = {str(r.uri): r for r in resources}
-    skill_uri = "skill://pypowsybl-remote-resource/SKILL.md"
-    assert {skill_uri, "skill://pypowsybl-remote-resource/_manifest"} <= set(by_uri)
-    # Description comes from the skill file frontmatter, not a generic fallback
-    assert "pypowsybl" in by_uri[skill_uri].description
-    contents = list(await test_mcp.read_resource(skill_uri))
-    assert "get_online_resource" in contents[0].content
+        # discoverable by a client without the extension
+        by_uri = {str(r.uri): r for r in (await client.list_resources()).resources}
+        for skill in listed.skills:
+            assert by_uri[skill.uri].description == skill.description
 
-    # The URIs of release 0.1.0, with the names of that time, are kept for one release
-    assert {uri for uri in by_uri if uri.startswith("skills://")} == {
-        "skills://skills/element-types",
-        "skills://skills/remote-resource",
-    }
-    for old_name in ("element-types", "remote-resource"):
-        legacy = f"skills://skills/{old_name}"
-        current = f"skill://pypowsybl-{old_name}/SKILL.md"
-        assert by_uri[legacy].description == by_uri[current].description
-        (legacy_content,) = list(await test_mcp.read_resource(legacy))
-        (current_content,) = list(await test_mcp.read_resource(current))
-        assert legacy_content.content == current_content.content
+        # The URIs of release 0.1.0, with the names of that time, are kept for one release
+        assert {uri for uri in by_uri if uri.startswith("skills://")} == {
+            "skills://skills/element-types",
+            "skills://skills/grid-extension",
+            "skills://skills/remote-resource",
+        }
+        for old_name in ("element-types", "grid-extension", "remote-resource"):
+            legacy = f"skills://skills/{old_name}"
+            current = f"skill://pypowsybl-{old_name}/SKILL.md"
+            assert by_uri[legacy].description == by_uri[current].description
+            (legacy_content,) = (await client.read_resource(legacy)).contents
+            (current_content,) = (await client.read_resource(current)).contents
+            assert legacy_content.text == current_content.text
 
-    # Skills are also exposed as prompts (slash commands in Claude Code)
-    prompts = await test_mcp.list_prompts()
-    assert "pypowsybl-remote-resource" in [p.name for p in prompts]
-
-    result = await test_mcp.get_prompt("pypowsybl-remote-resource")
-    assert "get_online_resource" in result.messages[0].content.text
+        # Skills are also exposed as prompts (slash commands in Claude Code)
+        prompts = {p.name: p for p in (await client.list_prompts()).prompts}
+        assert {skill.name for skill in listed.skills} <= set(prompts)
+        prompt = await client.get_prompt("pypowsybl-remote-resource")
+        assert "get_online_resource" in prompt.messages[0].content.text
 
 
 @pytest.mark.asyncio
@@ -452,8 +454,6 @@ def test_cli_without_options_runs_the_server():
 @pytest.mark.asyncio
 async def test_the_handshake_announces_the_server_version():
     # Clients that cache the skills compare it with the version they cached.
-    from mcp.client import Client
-
     from pypowsybl_mcp.admin import server_version
     from pypowsybl_mcp.server import mcp as server
 

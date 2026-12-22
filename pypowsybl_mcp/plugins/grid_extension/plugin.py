@@ -15,7 +15,7 @@
 
 ``register_plugin_resources``
     The ``pypowsybl-grid-extension`` skill, published like the host's own skills
-    (``skill://`` resources with a ``_manifest``, and a prompt).
+    (through the MCP Skills extension, and as a prompt).
 """
 
 import os
@@ -31,7 +31,7 @@ from pypowsybl_mcp.plugins.grid_extension.creation import drift
 from pypowsybl_mcp.plugins.grid_extension.creation_tools import register_creation_tools
 from pypowsybl_mcp.plugins.grid_extension.removal_tools import register_removal_tools
 from pypowsybl_mcp.plugins.grid_extension.topology_tools import register_topology_tools
-from pypowsybl_mcp.utils.skills import register_skill
+from pypowsybl_mcp.utils.skills import SKILLS
 
 SKILL_DIR = Path(__file__).parent / "skills" / "pypowsybl-grid-extension"
 SKILL_PATH = SKILL_DIR / "SKILL.md"
@@ -68,4 +68,4 @@ def register_plugin_tools(mcp: MCPServer, pypowsybl_proxies: TTLCache) -> None:
 
 
 def register_plugin_resources(mcp: MCPServer, pypowsybl_proxies: TTLCache) -> None:
-    register_skill(mcp, SKILL_DIR)
+    SKILLS.publish(mcp, SKILL_DIR)

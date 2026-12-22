@@ -32,7 +32,7 @@ Once loaded, it adds:
 | What                                   | Name                                                                                         |
 |----------------------------------------|----------------------------------------------------------------------------------------------|
 | Tools                                  | `describe_element_creation`, `create_network_element`, `create_network_elements`, `remove_network_elements`, `modify_network_topology` |
-| Skill (resources and prompt)           | `pypowsybl-grid-extension` (`skill://pypowsybl-grid-extension/SKILL.md` and its `_manifest`) |
+| Skill (resources and prompt)           | `pypowsybl-grid-extension` (`skill://pypowsybl-grid-extension/SKILL.md`, listed by `skills/list`) |
 | Admin route (token-protected)          | `GET /admin/creation-coverage` (see [monitoring.md](monitoring.md))               |
 
 ---
