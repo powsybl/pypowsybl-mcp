@@ -9,6 +9,7 @@ import signal
 import subprocess
 import sys
 import threading
+import tomllib
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -102,6 +103,18 @@ def test_skills_follow_the_agent_skills_layout():
         assert re.fullmatch(r"pypowsybl-[a-z0-9]+(-[a-z0-9]+)*", skill.name)
         assert len(skill.name) <= 64
         assert len(skill.description) <= 1024
+
+
+def test_the_package_data_holds_every_skill_file():
+    """The other tests read the source tree: a wheel only gets these patterns."""
+    package = Path(pypowsybl_mcp.__file__).parent
+    pyproject = tomllib.loads((package.parent / "pyproject.toml").read_text("utf-8"))
+    patterns = pyproject["tool"]["setuptools"]["package-data"]["pypowsybl_mcp"]
+    packaged = {path for pattern in patterns for path in package.glob(pattern)}
+
+    skill_files = set(package.glob("**/skills/*/SKILL.md"))
+    assert len(skill_files) == len(_all_skills())
+    assert skill_files <= packaged
 
 
 def test_the_server_instructions_name_every_skill():

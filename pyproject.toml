@@ -90,7 +90,7 @@ exclude = ["data*", "logs*", "tests*", "docs*"]
 pypowsybl_mcp = [
     "config/*.toml",
     "config/env.template",
-    "skills/*.md",
-    "plugins/grid_extension/skills/*.md",
+    "skills/**/*",
+    "plugins/grid_extension/skills/**/*",
     "plugins/grid_extension/creation/*.json",
 ]
