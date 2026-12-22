@@ -77,13 +77,15 @@ run_security_analysis(
 For one contingency the user names, or one that clearly dominates (see the
 `pypowsybl-variants` skill):
 
-1. `clone_variant("n1_<element>")`, then `set_working_variant("n1_<element>")`.
+1. `get_working_variant()` names the variant the analysis ran on, `<base>`.
+   `clone_variant("n1_<element>", base_variant_id="<base>")` (without it, the
+   clone is a copy of `InitialState`), then `set_working_variant("n1_<element>")`.
 2. Take the element out: `set_line_status("<line>", False)` for a line. For a
    transformer, open its breakers with `set_switch_status`.
 3. `run_loadflow()`.
 4. `check_current_violations(limit_kind="temporary")` and
    `check_voltage_violations()`.
-5. `set_working_variant("InitialState")`, and `remove_variant("n1_<element>")`
+5. `set_working_variant("<base>")`, and `remove_variant("n1_<element>")`
    unless the user wants to keep working from it.
 
 ## 6. API questions

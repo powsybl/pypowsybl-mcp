@@ -30,7 +30,7 @@ switch status, tap positions, and the load-flow results. It does not hold its
 3. Apply the change. Never edit `InitialState` for a what-if: it is the
    reference for every comparison.
 4. `run_loadflow()`, then read with `variant_id="<purpose>"`.
-5. When done, `set_working_variant("InitialState")`, and
+5. When done, `set_working_variant` back to the variant the user was on, and
    `remove_variant("<purpose>")` unless the user wants to keep it. Removing the
    working variant switches back to `InitialState`.
 
