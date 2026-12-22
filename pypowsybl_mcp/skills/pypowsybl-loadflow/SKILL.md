@@ -59,8 +59,10 @@ report them as a coverage gap.
 `get_network_element_data` never solves. It reads `InitialState` unless given
 `variant_id`, and its flows are those of the last load flow on that variant.
 When its answer carries `"reliability": "UNVERIFIED_LOADFLOW"`, run
-`run_loadflow` on that variant and ask again. For example, lines above 90 % of
-their permanent limit, worst first:
+`run_loadflow` on that variant and ask again. Only a query whose `conditions` or
+`order_by` use a flow or voltage field is checked this way: a plain read after
+an edit returns the old flows with no warning, so run `run_loadflow` first. For
+example, lines above 90 % of their permanent limit, worst first:
 
 ```
 get_network_element_data(element_type="line", variant_id="outage_L1",

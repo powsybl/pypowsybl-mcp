@@ -1588,8 +1588,9 @@ class NetworkTools(PyPowsyblTool):
         """
         Read one element table of a variant, optionally filtered and sorted
         server-side. Reads InitialState unless given variant_id, and never solves
-        a load flow: flows are those of the last one on that variant (else an
-        UNVERIFIED_LOADFLOW warning).
+        a load flow: flows are those of the last one on that variant, even if an
+        edit came after it. Only conditions or order_by on a flow or voltage field
+        are checked (UNVERIFIED_LOADFLOW warning); a plain read is not.
 
         Args:
             element_type (str): Singular pypowsybl ElementType, lowercased: "line",
