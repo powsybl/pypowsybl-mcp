@@ -61,11 +61,15 @@ report them as a coverage gap.
 
 `get_network_element_data` never solves. It reads `InitialState` unless given
 `variant_id`, and its flows are those of the last load flow on that variant.
-When its answer carries `"reliability": "UNVERIFIED_LOADFLOW"`, run
-`run_loadflow` on that variant and ask again. Only a query whose `conditions` or
-`order_by` use a flow or voltage field is checked this way: a plain read after
-an edit returns the old flows with no warning, so run `run_loadflow` first. For
-example, lines above 90 % of their permanent limit, worst first:
+When its answer carries a `reliability` field, run `run_loadflow` on that variant
+and ask again:
+
+* `STALE_LOADFLOW`: the variant was edited after its last load flow. The columns
+  named in `warnings` are from before the edit; the others are current.
+* `UNVERIFIED_LOADFLOW`: `conditions` or `order_by` use a flow or voltage field,
+  and no load flow backs its values.
+
+For example, lines above 90 % of their permanent limit, worst first:
 
 ```
 get_network_element_data(element_type="line", variant_id="outage_L1",

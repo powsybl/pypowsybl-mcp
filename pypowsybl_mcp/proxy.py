@@ -188,6 +188,11 @@ class PyPowsyblMCPServerProxy:
         self.loadflow_results: ThreadSafeTTLCache[str, Any] = ThreadSafeTTLCache(
             maxsize=MAX_NUMBER_OF_GRIDS, ttl=GRID_TTL
         )
+        # By network, the variants edited since their last load flow: the flows and
+        # voltages they hold are from before the edit.
+        self.outdated_flows: ThreadSafeTTLCache[str, frozenset[str]] = (
+            ThreadSafeTTLCache(maxsize=MAX_NUMBER_OF_GRIDS, ttl=GRID_TTL)
+        )
         self.resources: ThreadSafeTTLCache[str, Any] = ThreadSafeTTLCache(
             maxsize=MAX_NUMBER_OF_RESOURCES, ttl=RESOURCE_TTL
         )
@@ -284,17 +289,45 @@ class PyPowsyblMCPServerProxy:
         bookkeeping shared by the network-creation and loading tools.
         """
         self.set_network(network_id, network)
+        # Of the network that had this id before, if any.
+        self.outdated_flows.pop(network_id, None)
         if set_as_current:
             self.current_network_id = network_id
             self.current_network = network
 
-    def invalidate_loadflow(self, network_id: str) -> None:
-        """Drop any cached loadflow result for a network.
+    def invalidate_loadflow(
+        self, network_id: str, variant_id: str | None = None
+    ) -> None:
+        """Drop any cached loadflow result for a network that was just edited.
 
-        Called when a topology or parameter change makes previously computed
-        results stale. A no-op when nothing is cached for the network.
+        The flows and voltages of ``variant_id`` count as outdated until its next
+        load flow; those of every variant when it is None, for a change that all
+        variants share (equipment, a line's impedance).
         """
         self.loadflow_results.pop(network_id, None)
+        network = self.networks.get(network_id)
+        if network is None:
+            self.outdated_flows.pop(network_id, None)
+            return
+        edited = network.get_variant_ids() if variant_id is None else [variant_id]
+        self._set_outdated(network_id, self._outdated(network_id).union(edited))
+
+    def has_outdated_flows(self, network_id: str, variant_id: str) -> bool:
+        """Whether a variant was edited since its last load flow."""
+        return variant_id in self._outdated(network_id)
+
+    def copy_outdated_flows(self, network_id: str, source: str, target: str) -> None:
+        """Record that a variant was just cloned, with the flows of its source."""
+        others = self._outdated(network_id) - {target}
+        self._set_outdated(
+            network_id, others | {target} if source in others else others
+        )
+
+    def _outdated(self, network_id: str) -> frozenset[str]:
+        return self.outdated_flows.get(network_id, frozenset())
+
+    def _set_outdated(self, network_id: str, variants: frozenset[str]) -> None:
+        self.outdated_flows[network_id] = variants
 
     def record_loadflow(
         self,
@@ -327,6 +360,8 @@ class PyPowsyblMCPServerProxy:
             "components": components,
         }
         self.loadflow_results[network_id] = record
+        if converged:
+            self._set_outdated(network_id, self._outdated(network_id) - {variant})
         return record
 
     def get_plugin_result(self, key: str) -> Any | None:
@@ -356,6 +391,8 @@ class PyPowsyblMCPServerProxy:
         # Copy loadflow results
         for network_id, results in self.loadflow_results.items():
             new_proxy.loadflow_results[network_id] = copy.deepcopy(results)
+        for network_id, variants in self.outdated_flows.items():
+            new_proxy.outdated_flows[network_id] = variants
 
         # Copy plugin-owned results
         for key, value in self.plugin_results.items():

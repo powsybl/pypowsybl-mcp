@@ -74,11 +74,12 @@ DERIVED_METRICS = (
     "unrated_sides",
 )
 
-# Raw per-terminal / bus state columns a load flow writes (currents, flows, bus
-# voltages). A condition or order_by referencing any of these — or a DERIVED_METRIC
+# Raw state columns a load flow writes (currents, flows, voltages, solved positions,
+# area interchanges). A condition or order_by referencing any of these — or a DERIVED_METRIC
 # above, which is computed from them — depends on a solved state, so a pure read
 # such as get_network_element_data cannot trust it without a fresh solve.
 LOADFLOW_STATE_COLUMNS = (
+    "i",
     "i1",
     "i2",
     "i3",
@@ -90,8 +91,15 @@ LOADFLOW_STATE_COLUMNS = (
     "q1",
     "q2",
     "q3",
+    "v",
+    "angle",
     "v_mag",
     "v_angle",
+    "solved_tap_position",
+    "solved_section_count",
+    "interchange",
+    "ac_interchange",
+    "dc_interchange",
 )
 
 # The full set of fields whose value is only meaningful after a load flow.

@@ -105,6 +105,10 @@ MODIFY_NETWORK_SPEC: dict[str, dict] = {
     },
 }
 
+# The parameters above that a variant does not hold: changing one changes it in
+# every variant of the network.
+SHARED_PARAMETERS = {("line", "r"), ("line", "x"), ("hvdc_line", "max_p")}
+
 
 # Enrichment tokens get_network_element_data accepts for its `attach` argument.
 # current_limits -> permanent_limit1/2/3 + temporary_limit1/2/3; geotags ->
@@ -364,8 +368,6 @@ class NetworkTools(PyPowsyblTool):
         logger.debug(f"Modifying network element parameter for network {network_id}")
 
         try:
-            proxy.invalidate_loadflow(network_id)
-
             spec = MODIFY_NETWORK_SPEC.get(element_type)
             if spec is None:
                 error = f"Unsupported element type '{element_type}'"
@@ -387,6 +389,10 @@ class NetworkTools(PyPowsyblTool):
                 logger.warning(error)
                 return error
 
+            shared = (element_type, parameter) in SHARED_PARAMETERS
+            proxy.invalidate_loadflow(
+                network_id, None if shared else network.get_working_variant_id()
+            )
             update_kwarg, display_name, unit = param_spec
             getattr(network, spec["updater"])(
                 id=[element_id], **{update_kwarg: [value]}
@@ -437,15 +443,15 @@ class NetworkTools(PyPowsyblTool):
         )
 
         try:
-            # Clear loadflow results since network topology is changing
-            proxy.invalidate_loadflow(network_id)
-
             # Get the line and check if it exists
             lines = network.get_lines()
             if line_id not in lines.index:
                 error = f"Line '{line_id}' not found in network '{network_id}'"
                 logger.warning(error)
                 return error
+
+            # Clear loadflow results since network topology is changing
+            proxy.invalidate_loadflow(network_id, network.get_working_variant_id())
 
             # Update the line status using update_lines method
             network.update_lines(id=line_id, connected1=active, connected2=active)
@@ -492,9 +498,6 @@ class NetworkTools(PyPowsyblTool):
             f"Setting switch '{switch_id}' open={open} in network {network_id}"
         )
 
-        # Topology changed: previously computed loadflow results are no longer valid.
-        proxy.invalidate_loadflow(network_id)
-
         try:
             # Check that the switch exists before attempting to modify it.
             switches = network.get_switches()
@@ -503,6 +506,8 @@ class NetworkTools(PyPowsyblTool):
                 logger.warning(error)
                 return error
 
+            # Topology changes: computed loadflow results are no longer valid.
+            proxy.invalidate_loadflow(network_id, network.get_working_variant_id())
             network.update_switches(id=switch_id, open=open)
 
             status_text = "opened" if open else "closed"
@@ -617,7 +622,7 @@ class NetworkTools(PyPowsyblTool):
                 return error
 
             # Changing the topology/state invalidates any cached loadflow.
-            proxy.invalidate_loadflow(network_id)
+            proxy.invalidate_loadflow(network_id, network.get_working_variant_id())
 
             if is_three_windings:
                 # A three-winding tap changer is addressed by (id, side); pass a
@@ -723,6 +728,7 @@ class NetworkTools(PyPowsyblTool):
         try:
             network = proxy.networks[network_id]
             network.clone_variant(base_variant_id, variant_id)
+            proxy.copy_outdated_flows(network_id, base_variant_id, variant_id)
             logger.info(
                 f"Cloned variant '{variant_id}' from '{base_variant_id}' in network '{network_id}'"
             )
@@ -762,8 +768,9 @@ class NetworkTools(PyPowsyblTool):
         try:
             network = proxy.networks[network_id]
             network.set_working_variant(variant_id)
-            # Clear cached loadflow results when switching variants as they might not apply
-            proxy.invalidate_loadflow(network_id)
+            # Clear cached loadflow results when switching variants as they might not
+            # apply. Nothing was edited: the flows of each variant are still its own.
+            proxy.loadflow_results.pop(network_id, None)
 
             logger.info(f"Switched to variant '{variant_id}' in network '{network_id}'")
             return f"Switched to variant '{variant_id}' in network '{network_id}'"
@@ -1486,7 +1493,8 @@ class NetworkTools(PyPowsyblTool):
     def _loadflow_reliability_block(
         proxy, network_id, variant_id, conditions, order_by, elements_df
     ):
-        """Flag a filter that leans on load-flow values without a verified solve.
+        """Flag outdated flows, or a filter that leans on load-flow values without a
+        verified solve.
 
         get_network_element_data is a pure read — it never solves (that would clobber
         the named variant it reads and re-solve inside the check_current_violations
@@ -1497,8 +1505,9 @@ class NetworkTools(PyPowsyblTool):
 
         Returns a block to merge into the response: a `loadflow` provenance echo plus,
         when the state cannot be verified fresh, a LOUD `warnings` entry and a
-        `reliability` flag. A static-only filter gets an empty block, so its response
-        and cost are unchanged.
+        `reliability` flag. A read that filters on none of them only gets the warning
+        when the variant was edited since its last load flow and the table shows flows;
+        otherwise an empty block, so its response is unchanged.
         """
         try:
             referenced = collect_condition_fields(conditions)
@@ -1514,8 +1523,25 @@ class NetworkTools(PyPowsyblTool):
             referenced.add(order_text.lstrip("+-").strip())
 
         lf_referenced = sorted(referenced & LOADFLOW_DEPENDENT_FIELDS)
+        # Certain "no flows present": every load-flow state column in the table is NaN.
+        present_state = [c for c in LOADFLOW_STATE_COLUMNS if c in elements_df.columns]
+        filled_state = [c for c in present_state if elements_df[c].notna().any()]
+        no_flows = bool(present_state) and not filled_state
+        outdated = proxy.has_outdated_flows(network_id, variant_id)
         if not lf_referenced:
-            return {}  # purely static filter: unchanged, no echo, no warning
+            if not (outdated and filled_state):
+                return {}  # no flows, or not known to be old: no echo, no warning
+            return {
+                "reliability": "STALE_LOADFLOW",
+                "warnings": [
+                    (
+                        f"WARNING - STALE LOAD FLOW: variant '{variant_id}' was "
+                        f"edited after its last load flow, so {', '.join(filled_state)} "
+                        "are from before the edit. The other columns are current. "
+                        "Call run_loadflow on this variant, then read again."
+                    )
+                ],
+            }
 
         record = proxy.loadflow_results.get(network_id)
         fresh = bool(
@@ -1524,11 +1550,6 @@ class NetworkTools(PyPowsyblTool):
             and record.get("converged")
             and not record.get("dc")
             and record.get("provider") == proxy.lf_provider
-        )
-        # Certain "no flows present": every load-flow state column in the table is NaN.
-        present_state = [c for c in LOADFLOW_STATE_COLUMNS if c in elements_df.columns]
-        no_flows = bool(present_state) and all(
-            elements_df[c].isna().all() for c in present_state
         )
 
         block = {
@@ -1543,6 +1564,8 @@ class NetworkTools(PyPowsyblTool):
                 "no load flow has populated this variant (every flow/voltage column "
                 "is empty)"
             )
+        elif outdated:
+            reason = "this variant was edited after its last load flow"
         elif record is None:
             reason = "no load flow has been solved for this network this session"
         else:
@@ -1588,9 +1611,9 @@ class NetworkTools(PyPowsyblTool):
         """
         Read one element table of a variant, optionally filtered and sorted
         server-side. Reads InitialState unless given variant_id, and never solves
-        a load flow: flows are those of the last one on that variant, even if an
-        edit came after it. Only conditions or order_by on a flow or voltage field
-        are checked (UNVERIFIED_LOADFLOW warning); a plain read is not.
+        a load flow: flows are those of the last one on that variant. `warnings`
+        tells when the variant was edited since (STALE_LOADFLOW), or when a filter
+        or sort on flows has no verified load flow (UNVERIFIED_LOADFLOW).
 
         Args:
             element_type (str): Singular pypowsybl ElementType, lowercased: "line",
@@ -1844,6 +1867,11 @@ class NetworkTools(PyPowsyblTool):
                 elements_df = attach_extension(elements_df, network, join)
 
             total_elements = len(elements_df)
+            # Loud warning when this pure read shows flows that predate an edit, or
+            # filters on some it cannot verify are a fresh converged AC solve.
+            reliability = self._loadflow_reliability_block(
+                proxy, network_id, variant_id, conditions, order_by, elements_df
+            )
             logger.debug(
                 f"Retrieved {total_elements} {element_type} from network '{network_id}'"
             )
@@ -1882,19 +1910,8 @@ class NetworkTools(PyPowsyblTool):
                     "order_by": order_by,
                     "total_elements": total_elements,
                     "matched_count": matched_count,
+                    **reliability,
                 }
-                # Loud warning when the filter leans on load-flow values that this
-                # pure read cannot verify are a fresh converged AC solve.
-                summary.update(
-                    self._loadflow_reliability_block(
-                        proxy,
-                        network_id,
-                        variant_id,
-                        conditions,
-                        order_by,
-                        elements_df,
-                    )
-                )
 
                 if return_mode == "artifact":
                     # Every match, not just the page: an artifact is asked for
@@ -1933,6 +1950,7 @@ class NetworkTools(PyPowsyblTool):
                             "variant_id": variant_id,
                             "element_type": element_type,
                             "total_elements": total_elements,
+                            **reliability,
                         },
                         dataframe_to_rows(elements_df),
                         f"{network_id}_{element_type}",
@@ -1947,7 +1965,7 @@ class NetworkTools(PyPowsyblTool):
             except ValueError as e:
                 return json.dumps({"success": False, "error": str(e)}, indent=2)
 
-            if pagination is None:
+            if pagination is None and not reliability:
                 return page_df.to_json(orient="index", indent=2)
 
             payload = attach_pagination(
@@ -1955,6 +1973,7 @@ class NetworkTools(PyPowsyblTool):
                     "network_id": network_id,
                     "variant_id": variant_id,
                     "element_type": element_type,
+                    **reliability,
                     "elements": json.loads(page_df.to_json(orient="index")),
                 },
                 pagination,

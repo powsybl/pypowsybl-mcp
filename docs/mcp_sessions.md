@@ -75,6 +75,8 @@ This means the server keeps long-lived objects in memory (loaded IIDM networks, 
 - `current_network_id` / `current_network` — the currently active network for operations
 - `loadflow_results: ThreadSafeTTLCache[str, Any]` — cached load flow results, same TTL/size limits as networks;
   thread-safe
+- `outdated_flows: ThreadSafeTTLCache[str, frozenset[str]]` — by network, the variants edited since their last load
+  flow, so that `get_network_element_data` can warn that the flows it returns are old
 - `loadflow_params` — load flow parameters (initialized from `config/LF_default_parameters.toml`)
 - `visualization_config` — visualization parameters (initialized from `config/visualization_default_parameters.toml`)
 
