@@ -1,13 +1,14 @@
 ---
 name: pypowsybl-variants
-description: How to run a what-if on the PyPowsybl MCP server without losing the reference state - clone a variant, switch to it, edit the state (setpoints, line and switch status, taps), read it with variant_id, compare two variants with compare_variants, and clean up. Also what a variant does not isolate (created or removed equipment). Use for "what if line X is out?", "compare base case and outage case", "what changed between A and B?", or before any edit the user may want to undo.
+description: How to run a what-if on the PyPowsybl MCP server without losing the reference state - clone a variant, switch to it, edit the state (setpoints, line and switch status, taps), read it with variant_id, compare two variants with compare_variants, and clean up. Also what a variant does not isolate (created or removed equipment, a line's r and x, an HVDC line's max_p). Use for "what if line X is out?", "compare base case and outage case", "what changed between A and B?", or before any edit the user may want to undo.
 ---
 
 # Skill: variants and what-if studies
 
 A variant holds the **state** of a network: injections, setpoints, line and
 switch status, tap positions, and the load-flow results. It does not hold its
-**structure**: every variant shares the same equipment.
+**structure**: every variant shares the same equipment and its characteristics
+(section 3).
 
 ## 1. Which variant a tool works on
 
@@ -42,6 +43,14 @@ which every variant shares. Cloning a variant first protects nothing, so do
 not present such a change as made "in a dedicated variant". Read the reference
 results before the change; reloading the network is the only way back (see
 the `pypowsybl-grid-extension` skill).
+
+`modify_network` on a line's `r` or `x`, or on an HVDC line's `max_p`, also
+changes every variant, `InitialState` included. For a what-if on one of them:
+
+1. Read the old value, run `run_loadflow` and read the reference results.
+2. Change the value, run `run_loadflow` again and read the new results.
+   `compare_variants` cannot show the difference between the two.
+3. Set the old value back, unless the user wants to keep the change.
 
 ## 4. Comparing two variants
 

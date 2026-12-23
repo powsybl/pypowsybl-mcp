@@ -60,7 +60,11 @@ from pypowsybl_mcp.utils.stateful_sessions import require_stateful_session
 # initialization. Facts about a single tool belong in its description, and
 # procedures in the skills (pypowsybl_mcp/skills/<name>/SKILL.md).
 SERVER_INSTRUCTIONS = """\
-PyPowsybl power grid analysis. Rules for every tool:
+Power grid analysis with PyPowsybl. Use these tools to load, inspect, draw and \
+export a network, run load flows, find overloads and voltage violations, run N-1 \
+security and sensitivity analyses (PTDF, PSDF, DCDF), study what-ifs in variants, \
+and modify, create or remove equipment.
+Rules for every tool:
 - Tools act on the session's current network (list_networks, switch_network) \
 unless given network_id, and on its working variant. Networks live in memory: \
 export_network saves them.

@@ -101,13 +101,13 @@ default: see [grid_extension.md](grid_extension.md). Turn it off with
 
 ##### Variants
 
-| Tool                  | Description                                         |
-|-----------------------|-----------------------------------------------------|
-| `clone_variant`       | Clone the current variant into a new named variant. |
-| `set_working_variant` | Switch the active variant.                          |
-| `get_working_variant` | Return the name of the currently active variant.    |
-| `list_variants`       | List all variants of the current network.           |
-| `remove_variant`      | Delete a named variant.                             |
+| Tool                  | Description                                                                         |
+|-----------------------|-------------------------------------------------------------------------------------|
+| `clone_variant`       | Copy a variant (`InitialState` by default) into a new one, without switching to it. |
+| `set_working_variant` | Switch the active variant.                                                          |
+| `get_working_variant` | Return the name of the currently active variant.                                    |
+| `list_variants`       | List all variants of the current network.                                           |
+| `remove_variant`      | Delete a named variant.                                                             |
 
 ---
 
@@ -125,7 +125,7 @@ default: see [grid_extension.md](grid_extension.md). Turn it off with
 | Tool                             | Description                                                                                                |
 |----------------------------------|------------------------------------------------------------------------------------------------------------|
 | `run_loadflow`                   | Run an AC or DC load flow on the current network.                                                          |
-| `get_loadflow_params`            | Return the current load flow parameters.                                                                   |
+| `get_loadflow_params`            | Return the session's load flow parameters.                                                                 |
 | `update_loadflow_params`         | Update one or more load flow parameters for the session, once the session's provider has checked them.     |
 | `restore_default_loadflow_param` | Reset the load flow parameters and the provider to the values in `LF_default_parameters.toml`.             |
 | `get_loadflow_provider_info`     | List all available load flow providers, the system default, and the provider active in the session.        |

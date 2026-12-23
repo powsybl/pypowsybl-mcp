@@ -28,29 +28,15 @@ class LoadflowTools(PyPowsyblTool):
         ctx: Context = None,  # MCPServer injects this
     ) -> str:
         """
-        Get information about available load flow providers.
-
-        Lists all load flow computation engines (providers) available in the current
-        PyPowSyBl installation, along with the currently configured provider for this
-        session and the system default provider.
-
-        Each provider may support different algorithms and specific parameters.
-        Use this tool to discover which providers are installed before choosing one
-        with set_loadflow_provider.
-
-        Args:
-            ctx: MCPServer context (injected automatically).
+        List the load-flow providers (engines) installed, with the parameters
+        specific to each, and tell which one this session uses. Use it before
+        set_loadflow_provider.
 
         Returns:
-            str: JSON formatted string containing:
-                - success (bool): Whether the operation completed successfully
-                - available_providers (list[str]): List of installed provider names
-                - default_provider (str): The system-wide default provider
-                - session_provider (str): The provider currently configured for this session
-                    (empty string means using the system default)
-                - providers_details (dict): For each provider, its specific parameters with
-                    description, type, default value and possible values
-                - error (str): Error message (if failed)
+            str: JSON with success, available_providers, default_provider (the
+            system default), session_provider (empty: the system default) and
+            providers_details (by provider, each parameter's description, type,
+            default and possible_values).
         """
         logger.debug("Getting loadflow provider information")
         session_id = get_session_id(ctx)
@@ -180,7 +166,14 @@ class LoadflowTools(PyPowsyblTool):
             return json.dumps({"success": False, "error": str(e)}, indent=2)
 
     async def get_loadflow_params(self, ctx: Context = None) -> str:
-        """Get PyPowsybl loadflow configuration."""
+        """
+        Return the session's load-flow parameters, as JSON. Change them with
+        update_loadflow_params.
+
+        Only run_loadflow, check_current_violations and check_voltage_violations
+        use them: the security and sensitivity analyses run with pypowsybl's
+        defaults.
+        """
         logger.debug("Getting PyPowsybl loadflow configuration")
         session_id = get_session_id(ctx)
 

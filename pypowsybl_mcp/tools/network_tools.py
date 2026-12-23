@@ -336,7 +336,9 @@ class NetworkTools(PyPowsyblTool):
         """
         Change one setpoint or parameter of a generator, load, line or HVDC line, in
         the working variant. Clears the cached load-flow results. For a what-if,
-        work in a cloned variant (see the pypowsybl-variants skill).
+        work in a cloned variant (see the pypowsybl-variants skill), except for a
+        line's "r" and "x" and an HVDC line's "max_p": these change in every
+        variant, so note the old value and set it back afterwards.
 
         Args:
             element_type (str): "generator", "load", "line" or "hvdc_line".
@@ -694,23 +696,22 @@ class NetworkTools(PyPowsyblTool):
         ctx: Context = None,
     ) -> str:
         """
-        Create a new network variant by cloning an existing one.
+        Copy a variant of a network under a new name, to change its state while
+        keeping the original. Does not switch to the copy: call
+        set_working_variant next, or edits still go to the current variant.
 
-        Variants allow you to maintain multiple versions of the same network in memory,
-        each with different modifications, while keeping the original state intact.
-        After creation, a network has only one variant called 'InitialState'.
+        A variant isolates setpoints, line and switch status, taps and load-flow
+        results. Every variant shares the rest: equipment created or removed, a
+        line's r and x, an HVDC line's max_p. See the pypowsybl-variants skill.
 
         Args:
-            variant_id (str): Unique identifier for the new variant.
-            base_variant_id (str, optional): ID of the variant to clone from. Default: "InitialState".
-            network_id (str, optional): ID of the network. If None, uses current network.
+            variant_id (str): Name of the new variant.
+            base_variant_id (str): Variant to copy. Default "InitialState", even
+                when another variant is the working one.
+            network_id (str, optional): Default: the current network.
 
         Returns:
-            str: Success message or error message.
-
-        Example:
-            clone_variant("peak_load_scenario", "InitialState")
-            → "Variant 'peak_load_scenario' created from 'InitialState' in network 'ieee14'"
+            str: A confirmation, or the error.
         """
         session_id = get_session_id(ctx)
         proxy = self.get_proxy(session_id)
@@ -737,20 +738,19 @@ class NetworkTools(PyPowsyblTool):
         ctx: Context = None,
     ) -> str:
         """
-        Switch the active working variant of a network.
+        Choose the variant that edits, load flows and analyses work on. Clears the
+        cached load-flow results: run run_loadflow again before reading flows or
+        voltages.
 
-        Subsequent modifications and analyses will be performed on the selected variant.
+        get_network_element_data and get_network_extension_data do not follow this
+        choice: they read InitialState unless given variant_id.
 
         Args:
-            variant_id (str): ID of the variant to switch to.
-            network_id (str, optional): ID of the network. If None, uses current network.
+            variant_id (str): Id of an existing variant (see list_variants).
+            network_id (str, optional): Default: the current network.
 
         Returns:
-            str: Success message or error message.
-
-        Example:
-            set_working_variant("Variant")
-            → "Switched to variant 'Variant' in network 'ieee14'"
+            str: A confirmation, or the error.
         """
         session_id = get_session_id(ctx)
         proxy = self.get_proxy(session_id)
