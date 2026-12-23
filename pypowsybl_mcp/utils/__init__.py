@@ -22,14 +22,27 @@ def get_local_ip():
     return ip
 
 
-# Download link configuration
-DOWNLOAD_HOST = get_local_ip() or "localhost"
+def server_port() -> int:
+    """The port the server listens on (MCP_PORT)."""
+    return int(os.environ.get("MCP_PORT", DEFAULT_PORT))
 
-_public_address = os.environ.get("MCP_PUBLIC_ADDRESS")
-DOWNLOAD_BASE_URL = (
-    f"{_public_address}/download"
-    if _public_address
-    else f"http://{DOWNLOAD_HOST}:{DEFAULT_PORT}/download"
+
+def download_base_url(public_address: str | None, port: int) -> str:
+    """The start of the download links.
+
+    public_address is a URL, used as it is, or a host with or without its port;
+    without it, the links use the local IP address.
+    """
+    address = (public_address or "").strip().rstrip("/")
+    if "://" not in address:
+        host = address or get_local_ip() or "localhost"
+        address = f"http://{host}" if ":" in host else f"http://{host}:{port}"
+    return f"{address}/download"
+
+
+# Download link configuration
+DOWNLOAD_BASE_URL = download_base_url(
+    os.environ.get("MCP_PUBLIC_ADDRESS"), server_port()
 )
 DOWNLOAD_LINK_EXPIRY_SECONDS = int(
     os.environ.get("DOWNLOAD_LINK_EXPIRY_SECONDS", "3600")

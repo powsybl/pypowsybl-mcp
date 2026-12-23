@@ -114,7 +114,8 @@ OPENAI_DEFAULT_MODEL=gpt-5.4
 Useful variables:
 
 - `MCP_PORT`: HTTP port used by the MCP server.
-- `MCP_PUBLIC_ADDRESS`: host or IP embedded in generated download URLs. Use a value reachable from the MCP client.
+- `MCP_PUBLIC_ADDRESS`: host or IP embedded in generated download URLs, with `MCP_PORT`, or a full URL, used as it is.
+  Use a value reachable from the MCP client.
 - `MCP_AUTH_TOKEN`: protects admin-only session tools. Do not expose it to normal LLM clients unless you explicitly
   want them to access those tools.
 - `OPENAI_API_KEY`, `OPENAI_BASE_URL`, `OPENAI_DEFAULT_MODEL`: only needed for the `generate_python_script` tool.

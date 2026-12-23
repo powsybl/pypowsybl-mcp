@@ -12,7 +12,6 @@ Uses MCPServer for simplified server implementation.
 """
 
 import argparse
-import os
 import signal
 import sys
 import threading
@@ -24,7 +23,6 @@ from mcp.server.mcpserver import Context, MCPServer
 from starlette.requests import Request
 from starlette.responses import Response
 
-from pypowsybl_mcp import DEFAULT_PORT
 from pypowsybl_mcp.admin import register_admin_routes, server_version
 from pypowsybl_mcp.logging_setup import setup_logging, std_log_level
 from pypowsybl_mcp.plugins import (
@@ -48,6 +46,7 @@ from pypowsybl_mcp.tools.utils.io import register_io_tools
 from pypowsybl_mcp.tools.utils.resources import register_resource_tools
 from pypowsybl_mcp.tools.utils.session import register_session_tools
 from pypowsybl_mcp.tools.utils.visualization import register_visualization_tools
+from pypowsybl_mcp.utils import server_port
 from pypowsybl_mcp.utils.cachetools import ThreadSafeTTLCache
 from pypowsybl_mcp.utils.download_utils import (
     download_file_endpoint,
@@ -192,7 +191,7 @@ def main():
         mcp.run(
             transport="streamable-http",
             host="0.0.0.0",
-            port=int(os.getenv("MCP_PORT", DEFAULT_PORT)),
+            port=server_port(),
         )
     finally:
         if on_main_thread:
