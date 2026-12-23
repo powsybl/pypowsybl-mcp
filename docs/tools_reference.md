@@ -137,7 +137,7 @@ default: see [grid_extension.md](grid_extension.md). Turn it off with
 
 | Tool                        | Description                                                                  |
 |-----------------------------|------------------------------------------------------------------------------|
-| `run_security_analysis`     | Run N-1 (or N-k) security analysis using a contingency list; pass `threshold_percent` (with `limit_type="CURRENT"`) to keep only overloads. |
+| `run_security_analysis`     | Run N-1 (or N-k) security analysis using a contingency list; pass `threshold_percent` (with `limit_type="CURRENT"`) to keep only overloads. Contingencies whose load flow does not converge are counted in `not_converged` and named in `not_converged_contingencies`. |
 | `create_contingencies_list` | Automatically generate a contingency list from the current network topology. |
 
 ---

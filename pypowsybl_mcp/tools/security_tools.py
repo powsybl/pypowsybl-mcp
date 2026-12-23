@@ -38,6 +38,11 @@ def register_security_tools(mcp: MCPServer, pypowsybl_proxies: TTLCache):
     tools.register_tools_with_mcp(mcp)
 
 
+# Statuses of a contingency whose post-fault state is known: solved, or left
+# unchanged by the contingency. Any other one means that it was not assessed.
+ASSESSED_STATUSES = frozenset({"CONVERGED", "NO_IMPACT"})
+
+
 class SecurityTools(PyPowsyblTool):
     @staticmethod
     def _parse_json_if_needed(value: Any, field_name: str):
@@ -402,7 +407,8 @@ class SecurityTools(PyPowsyblTool):
                 inclusive, as in create_contingencies_list).
             mode (str): "summary" (default) or "detail" (adds
                 contingencies_with_violations, at most detail_limit, default 25).
-            top_k (int): Size of top_violating_contingencies. Default 10.
+            top_k (int): Size of top_violating_contingencies and
+                not_converged_contingencies. Default 10.
             limit_type (str, optional): Kinds to keep, comma-separated:
                 "CURRENT", "HIGH_VOLTAGE", "LOW_VOLTAGE". Default: all.
             top_violations (int): Rows of ranked_violations. Default 20.
@@ -415,8 +421,10 @@ class SecurityTools(PyPowsyblTool):
         Returns:
             str: JSON with pre_contingency (N status, violations),
             post_contingency (total_contingencies, contingencies_with_violations,
-            total_violations, violation_types_breakdown, all_violations_count),
-            ranked_violations (furthest past their limit first, loading and
+            total_violations, violation_types_breakdown, all_violations_count,
+            not_converged),
+            not_converged_contingencies (no solution after the fault: violations
+            unknown, not secure), ranked_violations (furthest past their limit first, loading and
             overload in %; a low voltage has a loading below 100),
             and top_violating_contingencies or contingencies_with_violations.
         """
@@ -572,6 +580,15 @@ class SecurityTools(PyPowsyblTool):
                 "all_violations_count": all_violations_count,
                 "violation_types_breakdown": violation_types_breakdown,
             }
+            # A contingency without a solution has no violation to report, so the
+            # views below never show it: name it apart, whatever the filters, or
+            # it would read as a secure one.
+            not_converged = [
+                {"contingency_id": item["contingency_id"], "status": item["status"]}
+                for item in ranked_contingencies
+                if item["status"] not in ASSESSED_STATUSES
+            ]
+            post_contingency_data["not_converged"] = len(not_converged)
             if threshold_percent is not None:
                 # Spell out the above-threshold count: total_violations is already
                 # filtered to it, but all_violations_count sits right beside it, so
@@ -591,6 +608,19 @@ class SecurityTools(PyPowsyblTool):
                 "top_k": top_k,
                 "threshold_percent": threshold_percent,
             }
+
+            if not_converged:
+                result["not_converged_contingencies"] = not_converged[:top_k]
+                result["warning"] = (
+                    f"{len(not_converged)} of {len(post_contingency_results)} "
+                    "contingencies have no load-flow solution, so their violations "
+                    "are unknown, not zero. Do not report them as secure: this can "
+                    "be a voltage collapse."
+                )
+                if len(not_converged) > top_k:
+                    result["warning"] += (
+                        f" Only {top_k} are listed; raise top_k for the others."
+                    )
 
             if return_mode == "artifact":
                 # The whole table goes to the file: every violation of every

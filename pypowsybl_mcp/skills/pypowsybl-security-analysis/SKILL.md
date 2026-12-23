@@ -56,6 +56,11 @@ run_security_analysis(
 
 ## 4. Read the answer
 
+* **Contingencies without a solution first**: `post_contingency.not_converged`
+  counts them, `not_converged_contingencies` names them (at most `top_k`). They
+  have no violation listed because nothing could be computed, not because the
+  grid holds. Never call them secure, nor a remedial action validated by them:
+  report them as a possible voltage collapse, before the overloads.
 * **Network-wide figures** come from `post_contingency`: `total_contingencies`,
   `contingencies_with_violations`, `total_violations` (after the filters),
   `violation_types_breakdown` and `all_violations_count` (before them). Never
