@@ -203,7 +203,8 @@ def test_the_transformer_reactance_guidance_uses_the_side_2_base():
         Path(grid_extension.__file__).parent
         / "skills"
         / "pypowsybl-grid-extension"
-        / "SKILL.md"
+        / "references"
+        / "transformers.md"
     )
     for text in (PROFILES["two_windings_transformer"].guidance, skill.read_text()):
         assert "rated_u2^2" in text

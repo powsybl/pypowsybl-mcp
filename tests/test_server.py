@@ -114,9 +114,30 @@ def test_the_package_data_holds_every_skill_file():
     patterns = pyproject["tool"]["setuptools"]["package-data"]["pypowsybl_mcp"]
     packaged = {path for pattern in patterns for path in package.glob(pattern)}
 
-    skill_files = set(package.glob("**/skills/*/SKILL.md"))
-    assert len(skill_files) == len(_all_skills())
+    skills = set(package.glob("**/skills/*/SKILL.md"))
+    assert len(skills) == len(_all_skills())
+    skill_files = {
+        path for skill in skills for path in skill.parent.rglob("*") if path.is_file()
+    }
     assert skill_files <= packaged
+
+
+def test_the_skills_name_each_of_their_files():
+    """A file is only read when SKILL.md names it, by its path in the skill."""
+    package = Path(pypowsybl_mcp.__file__).parent
+    for skill in package.glob("**/skills/*/SKILL.md"):
+        files = {
+            path.relative_to(skill.parent).as_posix()
+            for path in skill.parent.rglob("*.md")
+            if path != skill
+        }
+        named = {
+            page: set(re.findall(r"`(references/[^`]+)`", page.read_text("utf-8")))
+            for page in skill.parent.rglob("*.md")
+        }
+        assert named[skill] == files, skill.parent.name
+        for page, names in named.items():
+            assert names <= files, page
 
 
 def test_the_server_instructions_name_every_skill():

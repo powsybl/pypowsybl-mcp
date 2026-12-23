@@ -107,6 +107,6 @@ through step 5). These are written by hand and should be reread:
 - the counts of [element_creation_and_removal.md](element_creation_and_removal.md) §3, its version-specific examples (§4, §15)
   and its `LEFT_OUT` list (§15);
 - the workaround comments in `profiles.py` (no `OFF` mode for an SVC, no `FIXED_TAP` mode for a phase shifter);
-- the version limits in the `pypowsybl-grid-extension` skill (`pypowsybl_mcp/plugins/grid_extension/skills/pypowsybl-grid-extension/SKILL.md`);
+- the version limits in the `pypowsybl-grid-extension` skill (`pypowsybl_mcp/plugins/grid_extension/skills/pypowsybl-grid-extension/`, its `references/` included);
 - the measurements in the `doc_mining.py` docstring;
 - the examples of [monitoring.md](monitoring.md), which show version numbers.

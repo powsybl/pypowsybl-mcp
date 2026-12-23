@@ -93,6 +93,7 @@ async def test_the_skill_is_published_and_a_prompt(proxies, monkeypatch):
         resources = {str(r.uri) for r in (await client.list_resources()).resources}
         assert {
             "skill://pypowsybl-grid-extension/SKILL.md",
+            "skill://pypowsybl-grid-extension/references/removal.md",
             "skills://skills/grid-extension",
         } <= resources
         prompts = (await client.list_prompts()).prompts

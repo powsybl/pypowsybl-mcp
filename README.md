@@ -300,7 +300,7 @@ Each skill is exposed in two ways:
   - `skills/list` and `skills/get` return each skill's frontmatter and its files, with their size and SHA-256 digest, so
     a client can tell whether its cached copy is current without downloading the skill;
   - `skill://<name>/SKILL.md`, and `skill://<name>/<path>` for each other file of the skill (e.g.
-    `references/policy.md`), are resources. They are also listed by `resources/list`, so any client supporting
+    `references/removal.md`), are resources. They are also listed by `resources/list`, so any client supporting
     `resources/read` can read them.
 
   The files are read once at startup and served from memory, so what a client reads always matches the digests.
@@ -308,6 +308,7 @@ Each skill is exposed in two ways:
   `skills://skills/grid-extension` are kept for one release.
 - **MCP prompt** named after the skill. Clients like Claude Code surface it as a slash command (e.g.
   `/mcp__<server-name>__pypowsybl-remote-resource`) to inject the instructions into the conversation.
+  The prompt holds `SKILL.md` only: it names the skill's other files, to read as resources when needed.
 
 For agents with native skill support, copy a skill directory as it is: to `.claude/skills/` in your project (or
 `~/.claude/skills/` for all projects) for Claude Code, or to a directory a pydantic-ai `Skills` capability reads
