@@ -45,12 +45,16 @@ results before the change; reloading the network is the only way back (see
 the `pypowsybl-grid-extension` skill).
 
 `modify_network` on a line's `r` or `x`, or on an HVDC line's `max_p`, also
-changes every variant, `InitialState` included. For a what-if on one of them:
+changes every variant, `InitialState` included. Only the load-flow results stay
+separate. For a what-if on one of them:
 
-1. Read the old value, run `run_loadflow` and read the reference results.
-2. Change the value, run `run_loadflow` again and read the new results.
-   `compare_variants` cannot show the difference between the two.
-3. Set the old value back, unless the user wants to keep the change.
+1. Note the old value and run `run_loadflow` on the reference variant.
+2. Clone it, switch to the clone, change the value and run `run_loadflow`.
+3. Compare the flows with `compare_variants`. Do not solve the reference again
+   before that: it would use the new value too. The edited value itself never
+   shows up as a difference.
+4. Set the old value back, unless the user wants to keep the change, and run
+   `run_loadflow` again.
 
 ## 4. Comparing two variants
 
