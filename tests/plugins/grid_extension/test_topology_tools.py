@@ -75,14 +75,15 @@ def test_register_topology_tools():
     assert set(mcp.tools) == {"modify_network_topology"}
 
 
-def test_the_description_lists_every_operation_with_its_attributes():
+def test_the_description_lists_every_operation_with_its_required_attributes():
     description = TopologyTools.modify_network_topology.__doc__
 
     for name, operation in OPERATIONS.items():
         assert f"{name}: {operation.summary}" in description
         assert f"required: {', '.join(operation.required)}" in description
     assert "{operations}" not in description
-    assert '{"bbs_or_bus_id": "S4VL1_BBS"' in description
+    # the optional attributes are left to a rejection's hint and to the skill
+    assert "optional:" not in description
 
 
 @pytest.mark.asyncio

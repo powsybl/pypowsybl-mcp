@@ -1,6 +1,8 @@
 ### Tools Reference
 
 This document lists all MCP tools exposed by the PyPowsybl MCP server, grouped by category.
+How to chain them for one task (a load flow, an N-1, a sensitivity study, a what-if in a variant) is in the
+server's skills: see [Skills and Server Instructions](../README.md#skills-and-server-instructions).
 
 ---
 
@@ -56,7 +58,7 @@ IIDM file keeps its origin's), the options applied and, if any, `warnings` listi
 
 | Tool                                 | Description                                                                 |
 |--------------------------------------|-----------------------------------------------------------------------------|
-| `get_network_element_data`           | Return tabular data for a given element type (buses, lines, generators, …); pass `conditions` to filter, `attach` to enrich, `get_only_ids=True` for just the element IDs. |
+| `get_network_element_data`           | Return tabular data for a given element type (buses, lines, generators, …); pass `conditions` to filter, `attach` to enrich, `get_only_ids=True` for just the element IDs. Warns when the flows it returns are from before an edit. |
 | `compare_variants`                   | Diff one element type's table between two variants (added/removed/changed); scope with variant-independent `conditions`. |
 | `get_top_active_power_transit_lines` | Return the lines with the highest active power transit.                     |
 | `check_voltage_violations`           | List buses whose voltage is outside acceptable bounds (N state).            |
@@ -86,7 +88,7 @@ as a file instead of inlining it — see [Returning a big result as a file](#ret
 | Tool                 | Description                                                                       |
 |----------------------|-----------------------------------------------------------------------------------|
 | `modify_network`     | Change parameters (P, Q, target voltage, …) of one or more network elements.      |
-| `set_line_status`    | Connect or disconnect a branch (line or transformer).                             |
+| `set_line_status`    | Connect or disconnect a branch (line, two- or three-winding transformer).         |
 | `set_switch_status`  | Open or close a switch in the network (breaker, disconnector, load-break switch). |
 | `set_tap_position`   | Move a transformer's ratio or phase tap changer to a new position.                |
 
@@ -99,13 +101,13 @@ default: see [grid_extension.md](grid_extension.md). Turn it off with
 
 ##### Variants
 
-| Tool                  | Description                                         |
-|-----------------------|-----------------------------------------------------|
-| `clone_variant`       | Clone the current variant into a new named variant. |
-| `set_working_variant` | Switch the active variant.                          |
-| `get_working_variant` | Return the name of the currently active variant.    |
-| `list_variants`       | List all variants of the current network.           |
-| `remove_variant`      | Delete a named variant.                             |
+| Tool                  | Description                                                                         |
+|-----------------------|-------------------------------------------------------------------------------------|
+| `clone_variant`       | Copy a variant (`InitialState` by default) into a new one, without switching to it. |
+| `set_working_variant` | Switch the active variant.                                                          |
+| `get_working_variant` | Return the name of the currently active variant.                                    |
+| `list_variants`       | List all variants of the current network.                                           |
+| `remove_variant`      | Delete a named variant.                                                             |
 
 ---
 
@@ -123,9 +125,9 @@ default: see [grid_extension.md](grid_extension.md). Turn it off with
 | Tool                             | Description                                                                                                |
 |----------------------------------|------------------------------------------------------------------------------------------------------------|
 | `run_loadflow`                   | Run an AC or DC load flow on the current network.                                                          |
-| `get_loadflow_params`            | Return the current load flow parameters.                                                                   |
+| `get_loadflow_params`            | Return the session's load flow parameters.                                                                 |
 | `update_loadflow_params`         | Update one or more load flow parameters for the session, once the session's provider has checked them.     |
-| `restore_default_loadflow_param` | Reset load flow parameters to the values in `LF_default_parameters.toml`.                                  |
+| `restore_default_loadflow_param` | Reset the load flow parameters and the provider to the values in `LF_default_parameters.toml`.             |
 | `get_loadflow_provider_info`     | List all available load flow providers, the system default, and the provider active in the session.        |
 | `set_loadflow_provider`          | Switch the load flow provider for the current session; pass an empty string to restore the system default. |
 
@@ -135,7 +137,7 @@ default: see [grid_extension.md](grid_extension.md). Turn it off with
 
 | Tool                        | Description                                                                  |
 |-----------------------------|------------------------------------------------------------------------------|
-| `run_security_analysis`     | Run N-1 (or N-k) security analysis using a contingency list; pass `threshold_percent` (with `limit_type="CURRENT"`) to keep only overloads. |
+| `run_security_analysis`     | Run N-1 (or N-k) security analysis using a contingency list; pass `threshold_percent` (with `limit_type="CURRENT"`) to keep only overloads. Contingencies whose load flow does not converge are counted in `not_converged` and named in `not_converged_contingencies`. |
 | `create_contingencies_list` | Automatically generate a contingency list from the current network topology. |
 
 ---

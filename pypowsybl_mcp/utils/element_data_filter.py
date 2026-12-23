@@ -74,11 +74,12 @@ DERIVED_METRICS = (
     "unrated_sides",
 )
 
-# Raw per-terminal / bus state columns a load flow writes (currents, flows, bus
-# voltages). A condition or order_by referencing any of these — or a DERIVED_METRIC
+# Raw state columns a load flow writes (currents, flows, voltages, solved positions,
+# area interchanges). A condition or order_by referencing any of these — or a DERIVED_METRIC
 # above, which is computed from them — depends on a solved state, so a pure read
 # such as get_network_element_data cannot trust it without a fresh solve.
 LOADFLOW_STATE_COLUMNS = (
+    "i",
     "i1",
     "i2",
     "i3",
@@ -90,8 +91,15 @@ LOADFLOW_STATE_COLUMNS = (
     "q1",
     "q2",
     "q3",
+    "v",
+    "angle",
     "v_mag",
     "v_angle",
+    "solved_tap_position",
+    "solved_section_count",
+    "interchange",
+    "ac_interchange",
+    "dc_interchange",
 )
 
 # The full set of fields whose value is only meaningful after a load flow.
@@ -1368,6 +1376,8 @@ def _parse_order_by(order_by, conditions):
 def apply_element_filter(df, *, element_type, conditions, order_by=None):
     """Keep the rows matching ``conditions``, then sort the result.
 
+    Without conditions (None), every row is kept and ``order_by`` must name a field.
+
     ``conditions`` is a leaf ``{field, op, value|ref}``, a flat list (implicit
     AND), or an ``{"all"|"any": [...]}`` group; a JSON string is accepted and
     parsed (LLM callers often stringify). Rows whose operands are NaN are dropped
@@ -1380,7 +1390,12 @@ def apply_element_filter(df, *, element_type, conditions, order_by=None):
         except (ValueError, TypeError) as exc:
             raise FilterError(f"conditions is not valid JSON: {exc}")
 
-    if conditions is None or (isinstance(conditions, (list, dict)) and not conditions):
+    if conditions is None and order_by is not None:
+        if not _parse_order_by(order_by, None)[0]:
+            raise FilterError("order_by must name a field when there are no conditions")
+    elif conditions is None or (
+        isinstance(conditions, (list, dict)) and not conditions
+    ):
         raise FilterError("conditions is required")
 
     total_leaves = _validate_conditions_size(conditions)
@@ -1389,7 +1404,10 @@ def apply_element_filter(df, *, element_type, conditions, order_by=None):
             f"too many conditions ({total_leaves}; max {_MAX_CONDITION_LEAVES})"
         )
 
-    mask = _eval_node(df, conditions, element_type)
+    if conditions is None:
+        mask = pd.Series(True, index=df.index)
+    else:
+        mask = _eval_node(df, conditions, element_type)
     result = df[mask].copy()
 
     # Re-attach referenced derived metrics so the client sees them in the output

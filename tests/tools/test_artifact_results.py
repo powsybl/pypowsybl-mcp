@@ -475,6 +475,25 @@ async def test_every_violation_of_every_contingency_lands_in_one_table(
 
 
 @pytest.mark.asyncio
+async def test_contingencies_without_a_solution_stay_inline(security_tools, mock_ctx):
+    """The file holds violations only, so they cannot be read from it."""
+    post_results = {
+        "C1": FakeResult("CONVERGED", [FakeViolation("LINE_1")]),
+        "C2": FakeResult("MAX_ITERATION_REACHED"),
+    }
+
+    data = json.loads(
+        await run_analysis(security_tools, mock_ctx, post_results, return_as="artifact")
+    )
+
+    assert data["artifact"]["row_count"] == 1
+    assert data["not_converged_contingencies"] == [
+        {"contingency_id": "C2", "status": "MAX_ITERATION_REACHED"}
+    ]
+    assert "warning" in data
+
+
+@pytest.mark.asyncio
 async def test_the_artifact_is_not_capped_by_top_violations(security_tools, mock_ctx):
     post_results = {
         f"C{i}": FakeResult("CONVERGED", [FakeViolation(f"LINE_{i}")])

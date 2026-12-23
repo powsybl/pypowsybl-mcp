@@ -8,6 +8,7 @@ import json
 from unittest.mock import MagicMock, patch
 
 import pandas as pd
+import pypowsybl as pp
 import pytest
 from cachetools import TTLCache
 
@@ -299,9 +300,9 @@ def _make_violation(subject_id, limit, value, limit_type_name):
 
 
 class _PostResult:
-    def __init__(self, violations):
+    def __init__(self, violations, status="CONVERGED"):
         self.status = MagicMock()
-        self.status.name = "CONVERGED"
+        self.status.name = status
         self.limit_violations = violations
 
 
@@ -790,3 +791,85 @@ async def test_create_contingencies_list_pagination_invalid_cursor(sa_tools, moc
     data = json.loads(result)
     assert data["success"] is False
     assert "cursor" in data["error"].lower()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["summary", "detail"])
+@pytest.mark.parametrize("status", ["MAX_ITERATION_REACHED", "SOLVER_FAILED", "FAILED"])
+async def test_run_security_analysis_reports_contingencies_without_a_solution(
+    sa_tools, mock_ctx, mode, status
+):
+    """No solution means no violation: it must not read as a secure contingency."""
+    data = await _run_sa(
+        sa_tools,
+        mock_ctx,
+        {
+            "C1": _PostResult([_make_violation("lineA", 100.0, 150.0, "CURRENT")]),
+            "C2": _PostResult([], status=status),
+        },
+        mode=mode,
+        # The filters are about violations: they must not hide the contingency.
+        limit_type="CURRENT",
+        threshold_percent=120,
+    )
+
+    assert data["post_contingency"]["not_converged"] == 1
+    assert data["not_converged_contingencies"] == [
+        {"contingency_id": "C2", "status": status}
+    ]
+    assert data["warning"].startswith("1 of 2 contingencies have no load-flow solution")
+    assert data["post_contingency"]["contingencies_with_violations"] == 1
+
+
+@pytest.mark.asyncio
+async def test_run_security_analysis_reports_no_missing_solution_when_all_are_assessed(
+    sa_tools, mock_ctx
+):
+    data = await _run_sa(
+        sa_tools,
+        mock_ctx,
+        {"C1": _PostResult([]), "C2": _PostResult([], status="NO_IMPACT")},
+    )
+
+    assert data["post_contingency"]["not_converged"] == 0
+    assert "not_converged_contingencies" not in data
+    assert "warning" not in data
+
+
+@pytest.mark.asyncio
+async def test_run_security_analysis_says_when_the_list_without_a_solution_is_cut(
+    sa_tools, mock_ctx
+):
+    post_results = {
+        f"C{i}": _PostResult([], status="MAX_ITERATION_REACHED") for i in range(5)
+    }
+
+    data = await _run_sa(sa_tools, mock_ctx, post_results, top_k=2)
+
+    assert data["post_contingency"]["not_converged"] == 5
+    assert len(data["not_converged_contingencies"]) == 2
+    assert "raise top_k" in data["warning"]
+
+
+@pytest.mark.asyncio
+async def test_run_security_analysis_reports_a_real_post_fault_divergence(
+    sa_tools, mock_ctx
+):
+    """With the real solver: a load that only one of the two lines cannot carry."""
+    network = pp.network.create_eurostag_tutorial_example1_network()
+    network.update_loads(id="LOAD", p0=1100.0)
+    proxy = sa_tools.get_proxy("test-session")
+    proxy.networks["net1"] = network
+    proxy.current_network_id = "net1"
+
+    data = json.loads(
+        await sa_tools.run_security_analysis(
+            contingencies=[{"element_id": "NHV1_NHV2_1", "contingency_id": "C1"}],
+            ctx=mock_ctx,
+        )
+    )
+
+    assert data["pre_contingency"]["status"] == "CONVERGED"
+    assert data["post_contingency"]["total_violations"] == 0
+    assert data["post_contingency"]["not_converged"] == 1
+    assert data["not_converged_contingencies"][0]["contingency_id"] == "C1"

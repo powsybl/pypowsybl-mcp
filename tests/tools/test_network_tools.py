@@ -905,6 +905,43 @@ async def test_get_network_element_data_filter_sorted(network_tools, mock_ctx):
 
 
 @pytest.mark.asyncio
+async def test_get_network_element_data_sorts_without_conditions(
+    network_tools, mock_ctx
+):
+    proxy = network_tools.get_proxy("test-session")
+    mock_net = MagicMock()
+    mock_net.get_lines.return_value = pd.DataFrame(
+        {"i1": [150.0, float("nan"), 200.0, 10.0], "permanent_limit1": [100.0] * 4},
+        index=[f"l{i}" for i in range(4)],
+    )
+    mock_net.get_variant_ids.return_value = ["InitialState"]
+    proxy.networks["net1"] = mock_net
+
+    async def read(order_by):
+        return json.loads(
+            await network_tools.get_network_element_data(
+                network_id="net1",
+                element_type="line",
+                order_by=order_by,
+                limit=2,
+                ctx=mock_ctx,
+            )
+        )
+
+    data = await read("-loading_percent")
+    # The whole table is sorted before it is cut into pages; no row is dropped.
+    assert list(data["elements"]) == ["l2", "l0"]
+    assert data["matched_count"] == data["total_elements"] == 4
+    assert data["reliability"] == "UNVERIFIED_LOADFLOW"
+
+    # A direction alone, or a blank, has no field to apply to.
+    for order_by in ("desc", "-", " "):
+        data = await read(order_by)
+        assert data["success"] is False
+        assert "order_by" in data["error"]
+
+
+@pytest.mark.asyncio
 async def test_get_network_element_data_filter_respects_limit(network_tools, mock_ctx):
     """With a limit, filter mode returns only that page, not every matching line."""
     proxy = network_tools.get_proxy("test-session")
@@ -1672,13 +1709,14 @@ async def test_modify_network_generator_target_v_success(network_tools, mock_ctx
         element_type="generator",
         element_id="g1",
         parameter="target_v",
-        value=1.02,
+        value=404.0,
         network_id="net1",
         ctx=mock_ctx,
     )
 
-    assert "Updated generator 'g1' target_v to 1.02 p.u." in result
-    mock_net.update_generators.assert_called_once_with(id=["g1"], target_v=[1.02])
+    # pypowsybl takes a generator's target voltage in kV
+    assert "Updated generator 'g1' target_v to 404.0 kV" in result
+    mock_net.update_generators.assert_called_once_with(id=["g1"], target_v=[404.0])
     assert "net1" not in proxy.loadflow_results
 
 
@@ -1908,7 +1946,7 @@ async def test_set_line_status_line_not_found(network_tools, mock_ctx):
         line_id="missing", active=True, network_id="net1", ctx=mock_ctx
     )
 
-    assert "Line 'missing' not found in network 'net1'" in result
+    assert "Line or transformer 'missing' not found in network 'net1'" in result
 
 
 @pytest.mark.asyncio
@@ -1940,6 +1978,58 @@ async def test_set_line_status_exception(network_tools, mock_ctx):
     )
 
     assert "Failed to set line status: update boom" in result
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("create_network", "transformer_id", "ends"),
+    [
+        # no switch at all, breakers on both sides, three windings
+        (pp.network.create_ieee14, "T4-7-1", 2),
+        (pp.network.create_four_substations_node_breaker_network, "TWT", 2),
+        (
+            pp.network.create_micro_grid_be_network,
+            "84ed55f4-61f5-4d9d-8755-bba7b877a246",
+            3,
+        ),
+    ],
+)
+async def test_set_line_status_takes_a_transformer_out_and_back(
+    network_tools, mock_ctx, create_network, transformer_id, ends
+):
+    network = create_network()
+    network_tools.get_proxy("test-session").networks["net1"] = network
+    network.clone_variant("InitialState", "outage")
+
+    def connected():
+        table = (
+            network.get_2_windings_transformers()
+            if ends == 2
+            else network.get_3_windings_transformers()
+        )
+        row = table.loc[transformer_id]
+        return [bool(row[f"connected{end}"]) for end in range(1, ends + 1)]
+
+    async def set_status(active):
+        return await network_tools.set_line_status(
+            line_id=transformer_id, active=active, network_id="net1", ctx=mock_ctx
+        )
+
+    network.set_working_variant("outage")
+    assert await set_status(False) == (
+        f"Transformer '{transformer_id}' deactivated in network 'net1'"
+    )
+    assert connected() == [False] * ends
+
+    # The outage belongs to its variant only.
+    network.set_working_variant("InitialState")
+    assert connected() == [True] * ends
+
+    network.set_working_variant("outage")
+    assert await set_status(True) == (
+        f"Transformer '{transformer_id}' activated in network 'net1'"
+    )
+    assert connected() == [True] * ends
 
 
 # ---------------------------------------------------------------------------

@@ -151,79 +151,26 @@ class ResourceTools(PyPowsyblTool):
         ctx: Context = None,
     ) -> str:
         """
-        Fetch official pypowsybl API documentation and return it as markdown.
+        Fetch a page of the official pypowsybl API documentation, as markdown.
 
-        CALL THIS TOOL WHENEVER YOU HAVE A PYPOWSYBL API QUESTION. That means
-        any time you need a method's exact name, signature, parameters,
-        accepted values, return type, or behavior, and any time you are about
-        to write or generate pypowsybl code. Do NOT answer such questions from
-        prior knowledge: the pypowsybl API changes across versions and your
-        recollection may be outdated, incomplete, or wrong. This documentation
-        is the single source of truth — consult it first, then answer.
-        (If you already fetched the page earlier in this session, use
-        `read_resource` instead to get it back instantly without re-downloading.)
+        Call it for any pypowsybl API question (a method's name, signature,
+        parameters, accepted values, behavior) and before writing pypowsybl code: do
+        not answer from prior knowledge, which may be outdated. Names can mislead
+        (Network.disconnect opens the switches of one element): trust the fetched
+        page, and read its "Naming note" banner first. See the pypowsybl-remote-resource skill.
 
-        This downloads a page from the pypowsybl online documentation
-        (https://powsybl.readthedocs.io), converts it to markdown, caches it
-        server-side and returns the markdown content directly in the response.
-        The same content stays available from the cache via the `read_resource`
-        tool (or the resource URI) until it expires.
-
-        Workflow to discover a pypowsybl API:
-        1. Call this tool with method_name="" to fetch a compact index of all
-           available methods of class_object, grouped by section with a
-           one-line description each (cached under resource id "{class_object}").
-           Only the index is returned, not the full per-method docs, so the
-           response stays small.
-        2. Read the returned "content" and identify the method you need.
-        3. Call this tool again with that method_name to fetch its detailed
-           documentation (cached under "{class_object}-{method_name}").
-
-        This tool always fetches a fresh copy. There is no need to call
-        `read_resource` first on a page you have never fetched — go straight
-        here. Reserve `read_resource` for re-reading a page already fetched
-        this session.
-
-        BEWARE MISLEADING NAMES. Pypowsybl method names do not always describe
-        what the method operates on. Treat the fetched signature, parameter
-        list and description as authoritative over what the name suggests, and
-        confirm two things before using a method:
-        (a) its scope — a module-level function (e.g.
-            `pypowsybl.network.create_empty`, fetched with
-            method_name="create_empty") versus a method on a class such as
-            Network (e.g. `pypowsybl.network.Network.disconnect`, fetched with
-            method_name="Network.disconnect"); and
-        (b) what it acts on. Example: `Network.disconnect` does NOT tear down
-            the Network object — it opens the switches isolating ONE element
-            (line, generator, ...) given that element's id.
-        When a fetched page carries a "Naming note" banner, read it first: it
-        flags a name whose behavior is commonly misread.
-
-        Parameters:
-            class_object: str
-                The pypowsybl module to document. One of: "network", "loadflow",
-                "rao", "security", "sensitivity", "flowdecomposition", "dynamic",
-                "shortcircuit", "voltage_initializer".
-            method_name: str, optional
-                Method of the module to document. This is a module-level
-                function name (e.g. "create_empty") or a class-qualified method
-                (e.g. "Network.disconnect") exactly as it appears in the API
-                page path. Leave empty to fetch the module overview page listing
-                all methods.
+        Args:
+            class_object (str): The module: "network", "loadflow", "rao",
+                "security", "sensitivity", "flowdecomposition", "dynamic",
+                "shortcircuit" or "voltage_initializer".
+            method_name (str, optional): A module function ("create_empty") or a
+                class method ("Network.disconnect"). Empty: the module's index of
+                methods, to find the one to fetch next.
 
         Returns:
-            str
-                JSON string. On success: {"success": true, "message": ...,
-                "uri": "resources://temp/...", "content": "<markdown>"} — the
-                documentation is in "content". Very large documents are
-                truncated in "content" (with a marker); read the full version
-                from the resource "uri". On failure: {"success": false,
-                "error": ...}; no exception is raised.
-
-        Examples:
-            - class_object="network", method_name="" -> overview of all network methods
-            - class_object="network", method_name="create_empty" -> documentation
-              of pypowsybl.network.create_empty
+            str: JSON {"success", "uri", "content": markdown}. A very large page is
+            truncated in content; the full one is at uri. read_resource returns a
+            page fetched once again, without a download.
         """
 
         if class_object not in [
@@ -305,29 +252,17 @@ class ResourceTools(PyPowsyblTool):
         ctx: Context = None,
     ) -> str:
         """
-        Read a documentation resource already fetched this session with `get_online_resource`.
+        Return a pypowsybl documentation page already fetched this session with
+        get_online_resource, from the server's cache, without a download. For a page
+        never fetched it only misses: call get_online_resource instead.
 
-        Looks the markdown up in the server-side cache and returns it directly,
-        with no download. Use it to cheaply get back a page that was already
-        fetched earlier in the session. If the page has not been fetched yet,
-        this returns {"success": false, ...} — go straight to
-        `get_online_resource` to fetch it. Do NOT call `read_resource` first on
-        a page you have never fetched; it will only miss.
-
-        Parameters:
-            resource_id: str
-                Identifier of the cached resource, or its full URI. Accepts both
-                "network", "network-create_empty" and the URI form
+        Args:
+            resource_id (str): "network", "network-create_empty", or the URI
                 "resources://temp/network-create_empty".
 
         Returns:
-            str
-                JSON string. On success: {"success": true, "uri": ...,
-                "content": "<markdown>"}. Very large documents are truncated in
-                "content" (with a marker); read the full version from the
-                resource "uri". When the resource is absent or has
-                expired: {"success": false, "error": ...} — fall back to
-                `get_online_resource` to (re)fetch it. No exception is raised.
+            str: JSON {"success": true, "uri", "content"}, or {"success": false,
+            "error"} when the page is absent or expired.
         """
         resource_id = resource_id.strip().removeprefix("resources://temp/")
 

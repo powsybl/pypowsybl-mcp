@@ -105,7 +105,7 @@ def _element_type(name: str) -> _pp.ElementType:
     """Resolve a public element-type name to the pypowsybl enum member.
 
     Public names are ``ElementType`` members lowercased, the convention already
-    used by ``get_network_element_data`` and the ``element-types`` skill.
+    used by ``get_network_element_data`` and the ``pypowsybl-element-types`` skill.
     """
     try:
         return getattr(_pp.ElementType, name.upper())

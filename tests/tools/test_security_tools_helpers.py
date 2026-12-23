@@ -369,6 +369,39 @@ def test_flatten_ranked_violations_sorts_and_keeps_every_row():
     assert [v["subject_id"] for v in top1] == ["L1"]
 
 
+def test_flatten_ranked_violations_puts_the_deepest_low_voltage_first():
+    def row(subject_id, limit_type, loading_percent):
+        return {
+            "subject_id": subject_id,
+            "limit_type": limit_type,
+            "loading_percent": loading_percent,
+        }
+
+    ranked = [
+        {
+            "contingency_id": "C1",
+            "status": "CONVERGED",
+            "violations": [
+                row("slightly_low", "LOW_VOLTAGE", 99.9),
+                row("very_low", "LOW_VOLTAGE", 75.5),
+                row("high", "HIGH_VOLTAGE", 104.0),
+                row("overload", "CURRENT", 110.0),
+            ],
+        }
+    ]
+
+    # Ranked by how far past its limit each one is, whatever the side.
+    out = SecurityTools._flatten_ranked_violations(ranked, None)
+    assert [v["subject_id"] for v in out] == [
+        "very_low",
+        "overload",
+        "high",
+        "slightly_low",
+    ]
+    # The reported loading stays value / limit.
+    assert out[0]["loading_percent"] == 75.5
+
+
 def test_violation_passes_threshold_applies_to_current_only():
     passes = SecurityTools._violation_passes
 

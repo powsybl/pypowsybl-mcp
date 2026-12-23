@@ -15,7 +15,7 @@ directory), and fill in the values. All variables are optional unless marked **r
 | Variable             | Default     | Description                                                                                                                       |
 |----------------------|-------------|-----------------------------------------------------------------------------------------------------------------------------------|
 | `MCP_PORT`           | `9992`      | TCP port the MCP server listens on.                                                                                               |
-| `MCP_PUBLIC_ADDRESS` | `localhost` | Hostname or IP embedded in download URLs returned by tools. Must be reachable from the LLM's environment.                         |
+| `MCP_PUBLIC_ADDRESS` | local IP address | Address embedded in the download URLs returned by tools: a host (`MCP_PORT` is added), a host with its port, or a full URL, used as it is (`https://pypowsybl-mcp.mydomain.com`). Must be reachable from the LLM's environment. |
 | `MCP_VERIFY_SSL`     | `false`     | Enable (`true`/`yes`/`1`/`on`/`enabled`) or disable (`false`/`no`/`0`/`off`/`disabled`) TLS certificate verification globally for HTTPS downloads (e.g. in `load_network_from_url`). Any other value is treated as disabled and logged as a warning. |
 | `DOWNLOAD_LINK_EXPIRY_SECONDS` | `3600` | Lifetime in seconds of the download links returned by the tools (exported networks, diagrams, generated scripts). |
 | `MCP_AUTH_TOKEN`     | *(unset)*   | Secret token protecting the admin tools (`set_session_id`, `duplicate_session`) and the admin HTTP API (`/admin/sessions`, and `/admin/creation-coverage` of the grid-extension plugin; see [Monitoring](monitoring.md)). If unset, both are disabled. |
