@@ -417,15 +417,16 @@ class NetworkTools(PyPowsyblTool):
         ctx: Context = None,  # MCPServer injects this
     ) -> str:
         """
-        Connect or disconnect both ends of a line, in the working variant, to
-        simulate an outage or a return to service. Clears the cached load-flow
-        results. The line stays in the network: this is not a removal.
+        Connect or disconnect every end of a line or of a two- or three-winding
+        transformer, in the working variant, to simulate an outage or a return to
+        service. Clears the cached load-flow results. The branch stays in the
+        network: this is not a removal.
 
-        Lines only: for a transformer, open its breakers with set_switch_status. For
-        a full N-1, use run_security_analysis.
+        Works with or without switches in the network. For a full N-1, use
+        run_security_analysis.
 
         Args:
-            line_id (str): Id of the line.
+            line_id (str): Id of the line or transformer.
             active (bool): True to connect, False to disconnect.
             network_id (str, optional): Default: the current network.
 
@@ -443,21 +444,39 @@ class NetworkTools(PyPowsyblTool):
         )
 
         try:
-            # Get the line and check if it exists
-            lines = network.get_lines()
-            if line_id not in lines.index:
-                error = f"Line '{line_id}' not found in network '{network_id}'"
+            # Find the kind of branch, which also checks that it exists
+            if line_id in network.get_lines().index:
+                kind, update, ends = "Line", network.update_lines, 2
+            elif line_id in network.get_2_windings_transformers().index:
+                kind, update, ends = (
+                    "Transformer",
+                    network.update_2_windings_transformers,
+                    2,
+                )
+            elif line_id in network.get_3_windings_transformers().index:
+                kind, update, ends = (
+                    "Transformer",
+                    network.update_3_windings_transformers,
+                    3,
+                )
+            else:
+                error = (
+                    f"Line or transformer '{line_id}' not found in network "
+                    f"'{network_id}'"
+                )
                 logger.warning(error)
                 return error
 
             # Clear loadflow results since network topology is changing
             proxy.invalidate_loadflow(network_id, network.get_working_variant_id())
 
-            # Update the line status using update_lines method
-            network.update_lines(id=line_id, connected1=active, connected2=active)
+            update(
+                id=line_id,
+                **{f"connected{end}": active for end in range(1, ends + 1)},
+            )
 
             status_text = "activated" if active else "deactivated"
-            info = f"Line '{line_id}' {status_text} in network '{network_id}'"
+            info = f"{kind} '{line_id}' {status_text} in network '{network_id}'"
             logger.success(info)
             return info
 
@@ -476,8 +495,9 @@ class NetworkTools(PyPowsyblTool):
         Open or close a switch (breaker, disconnector, load-break switch), in the
         working variant. Clears the cached load-flow results.
 
-        Use it for substation maneuvers (busbar coupling, isolating equipment) and to
-        take a transformer out of service; for a line, set_line_status is simpler.
+        Use it for substation maneuvers: open a coupler to split a substation into
+        two nodes, move a feeder to another busbar, isolate equipment. To take a line
+        or a transformer out of service, set_line_status is simpler.
 
         Args:
             switch_id (str): Id of the switch; get_network_element_data(

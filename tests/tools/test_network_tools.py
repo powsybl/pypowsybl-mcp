@@ -1946,7 +1946,7 @@ async def test_set_line_status_line_not_found(network_tools, mock_ctx):
         line_id="missing", active=True, network_id="net1", ctx=mock_ctx
     )
 
-    assert "Line 'missing' not found in network 'net1'" in result
+    assert "Line or transformer 'missing' not found in network 'net1'" in result
 
 
 @pytest.mark.asyncio
@@ -1978,6 +1978,58 @@ async def test_set_line_status_exception(network_tools, mock_ctx):
     )
 
     assert "Failed to set line status: update boom" in result
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("create_network", "transformer_id", "ends"),
+    [
+        # no switch at all, breakers on both sides, three windings
+        (pp.network.create_ieee14, "T4-7-1", 2),
+        (pp.network.create_four_substations_node_breaker_network, "TWT", 2),
+        (
+            pp.network.create_micro_grid_be_network,
+            "84ed55f4-61f5-4d9d-8755-bba7b877a246",
+            3,
+        ),
+    ],
+)
+async def test_set_line_status_takes_a_transformer_out_and_back(
+    network_tools, mock_ctx, create_network, transformer_id, ends
+):
+    network = create_network()
+    network_tools.get_proxy("test-session").networks["net1"] = network
+    network.clone_variant("InitialState", "outage")
+
+    def connected():
+        table = (
+            network.get_2_windings_transformers()
+            if ends == 2
+            else network.get_3_windings_transformers()
+        )
+        row = table.loc[transformer_id]
+        return [bool(row[f"connected{end}"]) for end in range(1, ends + 1)]
+
+    async def set_status(active):
+        return await network_tools.set_line_status(
+            line_id=transformer_id, active=active, network_id="net1", ctx=mock_ctx
+        )
+
+    network.set_working_variant("outage")
+    assert await set_status(False) == (
+        f"Transformer '{transformer_id}' deactivated in network 'net1'"
+    )
+    assert connected() == [False] * ends
+
+    # The outage belongs to its variant only.
+    network.set_working_variant("InitialState")
+    assert connected() == [True] * ends
+
+    network.set_working_variant("outage")
+    assert await set_status(True) == (
+        f"Transformer '{transformer_id}' activated in network 'net1'"
+    )
+    assert connected() == [True] * ends
 
 
 # ---------------------------------------------------------------------------

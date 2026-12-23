@@ -220,6 +220,12 @@ async def test_a_line_status_makes_flows_old(study):
     assert await study.is_stale()
 
 
+async def test_a_transformer_status_makes_flows_old(study):
+    await study.network.set_line_status("T4-7-1", False, ctx=study.ctx)
+
+    assert await study.is_stale()
+
+
 async def test_a_tap_position_makes_flows_old():
     study = Study()
     study.proxy.register_network(
