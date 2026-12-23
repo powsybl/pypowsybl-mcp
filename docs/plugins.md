@@ -126,7 +126,7 @@ your-plugin-package/
 
 Subclass `PyPowsyblTool` and write one `async` method per tool. Its type hints and docstring *are* the tool's schema and
 description for the LLM - there's nothing else to declare. The server runs on version 2 of the MCP Python SDK
-(`mcp>=2,<3`), where `FastMCP` was renamed `MCPServer`: import `Context` and `MCPServer` from `mcp.server.mcpserver`.
+(`mcp[skills]==2.4.0`), where `FastMCP` was renamed `MCPServer`: import `Context` and `MCPServer` from `mcp.server.mcpserver`.
 
 ```python
 # your_plugin_package/tools.py
