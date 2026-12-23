@@ -1,6 +1,8 @@
 ---
 name: pypowsybl-security-analysis
 description: How to run and read an N-1 security analysis with the PyPowsybl MCP server - choose the contingency set (auto_contingencies or a named list), filter the violations server-side, read post_contingency and ranked_violations, get the full table as a file, and drill into one contingency in a variant. Use for "is the grid N-1 secure?", "which contingencies cause overloads?", "what happens if line X trips?".
+metadata:
+  long_running: "true"
 ---
 
 # Skill: running and reading a security analysis
