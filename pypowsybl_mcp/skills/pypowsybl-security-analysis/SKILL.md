@@ -90,9 +90,10 @@ For one contingency the user names, or one that clearly dominates (see the
 2. Take the element out: `set_line_status("<id>", False)`, for a line or a
    transformer. The network needs no switch for that.
 3. `run_loadflow()`.
-4. `check_current_violations(limit_kind="temporary")` and
-   `check_voltage_violations()`. With `threshold_percent=90`, the first also
-   lists the branches close to their limit.
+4. `check_current_violations` with `limit_kind="permanent"`, then
+   `"temporary"`, and `check_voltage_violations()`. Over its permanent limit but
+   under the temporary one, a branch holds for a limited time only: say so. With
+   `threshold_percent=90`, the first also lists the branches close to their limit.
 5. `set_working_variant("<base>")`, and `remove_variant("n1_<element>")`
    unless the user wants to keep working from it.
 
@@ -106,7 +107,10 @@ Test it in its own variant. When it acts decides how:
 * **Curative** (applied after the fault): clone the variant of section 5, where
   the element is already out, apply the action, then `run_loadflow` and the
   checks. Rank the levers with sensitivities computed there: the fault changes
-  the flows, and sometimes the direction in which a lever helps.
+  the flows, and sometimes the direction in which a lever helps. The temporary
+  limits only give the time to act: once the action is applied, every branch must
+  be back under its **permanent** limit. If one is not, the action is partial:
+  give its loading on both limits, and do not call the action validated.
 
 A case that does not converge validates nothing (section 4). Without any switch in
 the network, a substation cannot be split: say so and go on with the other levers
