@@ -42,6 +42,9 @@ def register_io_tools(mcp: MCPServer, pypowsybl_proxies: TTLCache):
 _ZIP_MAGIC = b"PK\x03\x04"
 _MATLAB_MAGIC = b"MATLAB 5.0 MAT-file"
 
+#: the export parameter of the XIIDM, JIIDM and BIIDM formats, "xml" for all three
+_FORMAT_VERSION = "iidm.export.xml.version"
+
 
 def _content_extension(data: bytes, boundary: bool) -> str | None:
     """The extension PowSyBl reads content like `data` from, if it can be told.
@@ -395,6 +398,7 @@ class IOTools(PyPowsyblTool):
         network_id: str | None = None,
         file_name: str | None = None,
         format_type: str = "XIIDM",
+        format_version: str | None = None,
         ctx: Context = None,  # MCPServer injects this
     ) -> dict:
         """
@@ -407,6 +411,9 @@ class IOTools(PyPowsyblTool):
                 (CGMES, AMPL) is a ".zip".
             format_type (str): "XIIDM" (default, keeps everything), "UCTE", "CGMES",
                 or another format PowSyBl writes.
+            format_version (str, optional): For XIIDM, JIIDM and BIIDM: the version of
+                the format, e.g. "1.17" for a tool on pypowsybl 1.16, which cannot open
+                a newer one. Default: the latest.
 
         Returns:
             dict: status and, on success, the download URL in message.
@@ -432,8 +439,22 @@ class IOTools(PyPowsyblTool):
         try:
             network = self.get_proxy(session_id).networks[network_id]
 
+            parameters = None
+            if format_version is not None:
+                known = pp.network.get_export_parameters(format_type).index
+                if _FORMAT_VERSION not in known:
+                    raise ValueError(
+                        "format_version is for XIIDM, JIIDM and BIIDM, not "
+                        f"{format_type}"
+                    )
+                parameters = {_FORMAT_VERSION: format_version}
+
             with tempfile.TemporaryDirectory() as tmp_dir:
-                network.save(os.path.join(tmp_dir, "network"), format=format_type)
+                network.save(
+                    os.path.join(tmp_dir, "network"),
+                    format=format_type,
+                    parameters=parameters,
+                )
 
                 # Read the file data (blocking I/O off the event loop)
                 extension, file_data = await asyncio.to_thread(_saved_file, tmp_dir)

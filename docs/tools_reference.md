@@ -19,6 +19,10 @@ PowSyBl picks the importer from the file extension, so when `load_network_from_u
 (`…/download?id=42`), the downloaded file is named after its content: `.zip`, `.xml` (XIIDM or CGMES, each importer
 checks the content itself), `.jiidm` (JSON) or `.mat` (MATPOWER).
 
+`export_network` writes XIIDM, JIIDM and BIIDM files in the latest version of the format, which an older PowSyBl
+refuses to open ("Unsupported file format or invalid file"). `format_version` asks for an older one: `"1.17"` for a tool
+on pypowsybl 1.16. A format made of several files (CGMES, AMPL) is returned as one `.zip`.
+
 Both loading tools take the same import options:
 
 | Argument          | Description                                                                                                       |

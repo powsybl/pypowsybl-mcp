@@ -208,6 +208,48 @@ async def test_an_export_leaves_no_file_behind(io_tools, mock_ctx, tmp_path):
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("format_type", ["XIIDM", "JIIDM"])
+async def test_export_network_in_an_older_format_version(
+    io_tools, mock_ctx, format_type
+):
+    """A reader refuses a file of a newer version than its own: pypowsybl 1.16
+    reads up to 1.17."""
+    _, latest = await _export(io_tools, mock_ctx, format_type=format_type)
+    _, older = await _export(
+        io_tools, mock_ctx, format_type=format_type, format_version="1.17"
+    )
+
+    def declares_1_17(path):
+        with open(path, encoding="utf-8") as file:
+            head = file.read(300)
+        return "schema/iidm/1_17" in head or '"version" : "1.17"' in head
+
+    assert declares_1_17(older)
+    assert not declares_1_17(latest)
+    assert len(pp.network.load(older).get_generators()) == 5
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("format_type", "format_version", "message"),
+    [
+        ("XIIDM", "9.9", "Value 9.9 of parameter iidm.export.xml.version"),
+        # PowSyBl would ignore it without a word
+        ("CGMES", "1.17", "format_version is for XIIDM, JIIDM and BIIDM"),
+    ],
+)
+async def test_export_network_refuses_a_format_version(
+    io_tools, mock_ctx, format_type, format_version, message
+):
+    result, _ = await _export(
+        io_tools, mock_ctx, format_type=format_type, format_version=format_version
+    )
+
+    assert result["status"] == "error"
+    assert message in result["message"]
+
+
+@pytest.mark.asyncio
 async def test_export_network_not_found(io_tools, mock_ctx):
     result = await io_tools.export_network(network_id="nonexistent", ctx=mock_ctx)
     assert result["status"] == "error"
