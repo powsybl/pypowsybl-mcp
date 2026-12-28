@@ -474,6 +474,33 @@ def test_a_non_linear_shunt_from_its_sections(engine, node_breaker):
     assert sections["g"].tolist() == [0.0, 0.0]
 
 
+@pytest.mark.parametrize(
+    "sections",
+    [{"b_per_section": 1e-4}, {"sections": [{"b": 1e-4}, {"b": 2e-4}]}],
+    ids=["linear", "non-linear"],
+)
+@pytest.mark.parametrize(
+    "deadband", [{}, {"target_deadband": 2.0}], ids=["no-deadband", "deadband"]
+)
+def test_a_shunt_keeps_its_voltage_setpoint(engine, node_breaker, sections, deadband):
+    """pypowsybl 1.18 drops a target_v given alone, without an error."""
+    engine.create(
+        node_breaker,
+        "shunt_compensator",
+        {
+            "id": "SH_V",
+            "bus": "S1VL2_BBS1",
+            "target_v": 400.0,
+            **sections,
+            **deadband,
+        },
+    )
+
+    shunt = node_breaker.get_shunt_compensators().loc["SH_V"]
+    assert shunt["local_target_v"] == 400.0
+    assert not shunt["regulating"]
+
+
 def test_a_shunt_is_linear_unless_sections_are_given(engine, node_breaker):
     engine.create(
         node_breaker,

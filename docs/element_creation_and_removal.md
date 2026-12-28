@@ -373,6 +373,7 @@ Rules run after defaults and derivations, so they see the final values:
 | `FromConnection`             | the voltage level and bus of an element created without a bay (ground) |
 | `NominalVoltage`             | a transformer's `rated_u1`/`rated_u2` from the nominal voltages of its ends |
 | `Negated`                    | a battery's `min_p` as `-max_p`                                       |
+| `SameAs`                     | a shunt's `local_target_v` from its `target_v`, which pypowsybl 1.18 drops when given alone |
 | `TapSteps`, `MiddleTap`      | the steps of a tap changer from a range, starting on the middle step  |
 | `SectionModel`               | a shunt's `model_type`: `NON_LINEAR` when `sections` are given, `LINEAR` otherwise |
 | `LimitRows`                  | the rows of a limits group from a permanent rating and temporary ones |

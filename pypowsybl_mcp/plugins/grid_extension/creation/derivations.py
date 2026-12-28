@@ -176,6 +176,27 @@ class Negated(Derivation):
 
 
 @dataclass(frozen=True)
+class SameAs(Derivation):
+    """Give one attribute the value of another, e.g. the setpoint of a shunt.
+
+    pypowsybl 1.18 stores nothing, without an error, when a shunt is created with
+    ``target_v`` and no other regulation attribute; ``local_target_v``, the same
+    setpoint in its new regulation model, is always kept.
+    """
+
+    produces: str
+    source: str
+
+    def describe(self) -> str:
+        return f"'{self.produces}' defaults to '{self.source}'"
+
+    def apply(self, context: CreationContext) -> None:
+        if context.has(self.produces) or not context.has(self.source):
+            return
+        context.attributes[self.produces] = context.attributes[self.source]
+
+
+@dataclass(frozen=True)
 class TapSteps(Derivation):
     """Generate the steps of a tap changer from a range, when none are given.
 

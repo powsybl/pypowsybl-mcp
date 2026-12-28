@@ -401,6 +401,7 @@ _register(
         enums={"direction": DIRECTIONS},
         derivations=(
             derive.SectionModel(),
+            derive.SameAs("local_target_v", "target_v"),
             derive.PositionOrder("position_order"),
             derive.DirectionOnlyInNodeBreaker("direction"),
         ),
