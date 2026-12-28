@@ -8,6 +8,8 @@ import os
 import shutil
 import tempfile
 import urllib.request
+import zipfile
+from io import BytesIO
 from urllib.parse import urlparse
 
 import pypowsybl as pp
@@ -102,6 +104,22 @@ def _download_to_dir(
 def _read_file_bytes(path: str) -> bytes:
     with open(path, "rb") as f:
         return f.read()
+
+
+def _saved_file(directory: str) -> tuple[str, bytes]:
+    """The extension and the content of what `Network.save` wrote in `directory`.
+
+    PowSyBl adds the extension of the format to the name it is given, and writes
+    several files for some formats (CGMES, AMPL): those come back as one zip.
+    """
+    paths = [os.path.join(directory, name) for name in sorted(os.listdir(directory))]
+    if len(paths) == 1:
+        return os.path.splitext(paths[0])[1], _read_file_bytes(paths[0])
+    content = BytesIO()
+    with zipfile.ZipFile(content, "w", zipfile.ZIP_DEFLATED) as archive:
+        for path in paths:
+            archive.write(path, os.path.basename(path))
+    return ".zip", content.getvalue()
 
 
 def _file_name_of(url: str, fallback: str) -> str:
@@ -385,7 +403,8 @@ class IOTools(PyPowsyblTool):
         Args:
             network_id (str, optional): Default: the current network.
             file_name (str, optional): Name of the file. Default:
-                "<network_id>.<extension of the format>".
+                "<network_id>.<extension of the format>". A format of several files
+                (CGMES, AMPL) is a ".zip".
             format_type (str): "XIIDM" (default, keeps everything), "UCTE", "CGMES",
                 or another format PowSyBl writes.
 
@@ -410,45 +429,37 @@ class IOTools(PyPowsyblTool):
                 "message": f"Network '{network_id}' not found",
             }
 
-        if file_name is None:
-            filename = f"{network_id}.{format_type.lower()}"
-        else:
-            filename = os.path.basename(file_name)
-
         try:
             network = self.get_proxy(session_id).networks[network_id]
 
-            # Create a temporary file to save the network
-            with tempfile.NamedTemporaryFile(delete=False) as tmp_file:
-                tmp_path = tmp_file.name
-
-            try:
-                # Save network to the temporary file
-                network.save(tmp_path, format=format_type)
+            with tempfile.TemporaryDirectory() as tmp_dir:
+                network.save(os.path.join(tmp_dir, "network"), format=format_type)
 
                 # Read the file data (blocking I/O off the event loop)
-                file_data = await asyncio.to_thread(_read_file_bytes, tmp_path)
+                extension, file_data = await asyncio.to_thread(_saved_file, tmp_dir)
 
-                # Generate download link
-                link_info = generate_download_link(
-                    filename=filename,
-                    file_data=file_data,
-                    download_base_url=DOWNLOAD_BASE_URL,
-                    expiry_seconds=DOWNLOAD_LINK_EXPIRY_SECONDS,
-                )
+            if file_name is None:
+                filename = f"{network_id}{extension}"
+            else:
+                filename = os.path.basename(file_name)
+                if extension == ".zip" and not filename.lower().endswith(".zip"):
+                    filename += ".zip"
 
-                logger.info(
-                    f"Exported network '{network_id}' to download link: {link_info['download_url']}"
-                )
-                return {
-                    "status": Status.SUCCESS,
-                    "message": link_info["download_url"],
-                }
+            # Generate download link
+            link_info = generate_download_link(
+                filename=filename,
+                file_data=file_data,
+                download_base_url=DOWNLOAD_BASE_URL,
+                expiry_seconds=DOWNLOAD_LINK_EXPIRY_SECONDS,
+            )
 
-            finally:
-                # Clean up the initial temporary file
-                if os.path.exists(tmp_path):
-                    os.unlink(tmp_path)
+            logger.info(
+                f"Exported network '{network_id}' to download link: {link_info['download_url']}"
+            )
+            return {
+                "status": Status.SUCCESS,
+                "message": link_info["download_url"],
+            }
 
         except (pp.PyPowsyblError, OSError, ValueError) as e:
             logger.error(f"Failed to export network: {e}")

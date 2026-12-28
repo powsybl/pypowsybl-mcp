@@ -12,6 +12,7 @@ import pytest
 from cachetools import TTLCache
 
 from pypowsybl_mcp.tools.utils.io import IOTools, register_io_tools
+from pypowsybl_mcp.utils.download_utils import download_links
 
 
 class MockContext:
@@ -168,31 +169,42 @@ async def test_load_network_from_url_https(io_tools, mock_ctx):
         mock_urlopen.assert_called_once_with("https://example.com/test.xiidm")
 
 
+async def _export(io_tools, mock_ctx, **arguments):
+    """Export IEEE 14 for real; the answer, and the path of the file it links to."""
+    io_tools.get_proxy("test-session").networks["net1"] = pp.network.create_ieee14()
+    result = await io_tools.export_network(network_id="net1", ctx=mock_ctx, **arguments)
+    if result["status"] != "success":
+        return result, None
+    token = result["message"].split("/")[-2]
+    return result, download_links[token]["temp_path"]
+
+
 @pytest.mark.asyncio
-async def test_export_network_success(io_tools, mock_ctx):
-    proxy = io_tools.get_proxy("test-session")
-    mock_network = MagicMock()
-    proxy.networks["net1"] = mock_network
+@pytest.mark.parametrize(
+    ("format_type", "name"),
+    [
+        ("XIIDM", "net1.xiidm"),
+        ("JIIDM", "net1.jiidm"),
+        ("BIIDM", "net1.biidm"),
+        ("MATPOWER", "net1.mat"),
+        ("PSS/E", "net1.raw"),
+        # one file per profile, served together
+        ("CGMES", "net1.zip"),
+    ],
+)
+async def test_an_exported_network_loads_back(io_tools, mock_ctx, format_type, name):
+    result, path = await _export(io_tools, mock_ctx, format_type=format_type)
 
-    with (
-        patch("tempfile.NamedTemporaryFile") as mock_tmp,
-        patch("builtins.open", mock_open(read_data=b"exported-data")),
-        patch("pypowsybl_mcp.tools.utils.io.generate_download_link") as mock_gen_link,
-        patch("os.unlink"),
-        patch("os.path.exists", return_value=True),
-    ):
-        mock_tmp.return_value.__enter__.return_value.name = "/tmp/fake-tmp"
-        mock_gen_link.return_value = {
-            "download_url": "http://localhost/download/token/net1.xiidm"
-        }
+    assert result["message"].endswith(f"/{name}")
+    assert len(pp.network.load(path).get_generators()) == 5
 
-        result = await io_tools.export_network(
-            network_id="net1", format_type="XIIDM", ctx=mock_ctx
-        )
 
-        assert result["status"] == "success"
-        assert result["message"] == "http://localhost/download/token/net1.xiidm"
-        mock_network.save.assert_called_once_with("/tmp/fake-tmp", format="XIIDM")
+@pytest.mark.asyncio
+async def test_an_export_leaves_no_file_behind(io_tools, mock_ctx, tmp_path):
+    with patch("tempfile.tempdir", str(tmp_path)):
+        _, path = await _export(io_tools, mock_ctx, format_type="CGMES")
+
+    assert [str(p) for p in tmp_path.rglob("*") if p.is_file()] == [path]
 
 
 @pytest.mark.asyncio
@@ -340,54 +352,34 @@ async def test_load_network_from_file_exception_handling(io_tools, mock_ctx):
 
 
 @pytest.mark.asyncio
-async def test_export_network_uses_provided_file_name(io_tools, mock_ctx):
-    proxy = io_tools.get_proxy("test-session")
-    mock_network = MagicMock()
-    proxy.networks["net1"] = mock_network
+@pytest.mark.parametrize(
+    ("format_type", "file_name", "expected"),
+    [
+        # the directory is dropped
+        ("XIIDM", "/some/dir/custom.xiidm", "custom.xiidm"),
+        ("CGMES", "custom.zip", "custom.zip"),
+        # several files are a zip, whatever the name asks for
+        ("CGMES", "custom.xml", "custom.xml.zip"),
+    ],
+)
+async def test_export_network_uses_provided_file_name(
+    io_tools, mock_ctx, format_type, file_name, expected
+):
+    result, path = await _export(
+        io_tools, mock_ctx, format_type=format_type, file_name=file_name
+    )
 
-    with (
-        patch("tempfile.NamedTemporaryFile") as mock_tmp,
-        patch("builtins.open", mock_open(read_data=b"exported-data")),
-        patch("pypowsybl_mcp.tools.utils.io.generate_download_link") as mock_gen_link,
-        patch("os.unlink"),
-        patch("os.path.exists", return_value=True),
-    ):
-        mock_tmp.return_value.__enter__.return_value.name = "/tmp/fake-tmp"
-        mock_gen_link.return_value = {
-            "download_url": "http://localhost/download/token/custom.xiidm"
-        }
-
-        result = await io_tools.export_network(
-            network_id="net1",
-            file_name="/some/dir/custom.xiidm",
-            format_type="XIIDM",
-            ctx=mock_ctx,
-        )
-
-        assert result["status"] == "success"
-        # basename should have been used, stripping the directory portion
-        mock_gen_link.assert_called_once()
-        _, kwargs = mock_gen_link.call_args
-        assert kwargs["filename"] == "custom.xiidm"
+    assert result["message"].endswith(f"/{expected}")
+    assert os.path.basename(path) == expected
 
 
 @pytest.mark.asyncio
 async def test_export_network_exception_handling(io_tools, mock_ctx):
-    proxy = io_tools.get_proxy("test-session")
     mock_network = MagicMock()
     mock_network.save.side_effect = pp.PyPowsyblError("disk full")
-    proxy.networks["net1"] = mock_network
+    io_tools.get_proxy("test-session").networks["net1"] = mock_network
 
-    with (
-        patch("tempfile.NamedTemporaryFile") as mock_tmp,
-        patch("os.unlink"),
-        patch("os.path.exists", return_value=True),
-    ):
-        mock_tmp.return_value.__enter__.return_value.name = "/tmp/fake-tmp"
-
-        result = await io_tools.export_network(
-            network_id="net1", format_type="XIIDM", ctx=mock_ctx
-        )
+    result = await io_tools.export_network(network_id="net1", ctx=mock_ctx)
 
     assert result["status"] == "error"
     assert "Failed to export network: disk full" in result["message"]
@@ -400,20 +392,9 @@ async def test_export_network_invalid_filename(io_tools, mock_ctx):
     the tool (regression: only (PyPowsyblError, OSError) were caught here before).
     """
     proxy = io_tools.get_proxy("test-session")
-    mock_network = MagicMock()
-    proxy.networks["ieee 14"] = mock_network
+    proxy.networks["ieee 14"] = pp.network.create_ieee14()
 
-    with (
-        patch("tempfile.NamedTemporaryFile") as mock_tmp,
-        patch("builtins.open", mock_open(read_data=b"exported-data")),
-        patch("os.unlink"),
-        patch("os.path.exists", return_value=True),
-    ):
-        mock_tmp.return_value.__enter__.return_value.name = "/tmp/fake-tmp"
-
-        result = await io_tools.export_network(
-            network_id="ieee 14", format_type="XIIDM", ctx=mock_ctx
-        )
+    result = await io_tools.export_network(network_id="ieee 14", ctx=mock_ctx)
 
     assert result["status"] == "error"
     assert "Failed to export network: Invalid or unsafe filename" in result["message"]
