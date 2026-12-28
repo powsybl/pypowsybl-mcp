@@ -190,6 +190,12 @@ _UNDEFINED_DIRECTION = {
 LEFT_OUT: dict[tuple[str, str], dict[str, str]] = {
     ("loading_limits", "type"): _VOLTAGE_LIMITS,
     ("loading_limits", "limit_type"): _VOLTAGE_LIMITS,
+    ("static_var_compensator", "regulation_mode"): {
+        "VOLTAGE_PER_REACTIVE_POWER": "a voltage held with a slope: pypowsybl "
+        "accepts it, but the profile has no rule for the slope it requires yet",
+        "REACTIVE_POWER_PER_ACTIVE_POWER": "pypowsybl refuses it on an SVC, which "
+        "has no active power to follow",
+    },
     # the feeder direction of every bay-created type, and of each branch end
     **{
         (element_type, name): _UNDEFINED_DIRECTION

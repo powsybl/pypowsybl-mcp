@@ -696,12 +696,13 @@ Both also run without anyone remembering to:
 `scripts/creation_coverage.py --write` stays a manual step: the snapshot records the coverage someone reviewed, and
 rewriting it at startup would make the startup check compare pypowsybl with itself.
 
-A value reviewed and deliberately not offered is recorded in `LEFT_OUT`, with its reason: on 1.16, the `VOLTAGE` and
-`VOLTAGE_ANGLE` limit types (pypowsybl refuses them on a branch) and the `UNDEFINED` feeder direction (a new bay is
-always placed). `WORKAROUNDS` records the values the pinned version lacks — no `OFF` mode for an SVC and no
-`FIXED_TAP` mode for a phase shifter, so both profiles use `regulating: false` — and the script says when upstream
-gains them. The limit `side` is checked against a pypowsybl-internal enum, outside powsybl-core, so only the test
-covers it.
+A value reviewed and deliberately not offered is recorded in `LEFT_OUT`, with its reason: on 1.18, the `VOLTAGE` and
+`VOLTAGE_ANGLE` limit types (pypowsybl refuses them on a branch), the `UNDEFINED` feeder direction (a new bay is
+always placed) and two SVC regulation modes, `VOLTAGE_PER_REACTIVE_POWER` (the profile has no rule yet for the slope
+it requires) and `REACTIVE_POWER_PER_ACTIVE_POWER` (pypowsybl refuses it on an SVC). `WORKAROUNDS` records the values
+the pinned version lacks — no `OFF` mode for an SVC and no `FIXED_TAP` mode for a phase shifter, so both profiles use
+`regulating: false` — and the script says when upstream gains them. The limit `side` is checked against a
+pypowsybl-internal enum, outside powsybl-core, so only the test covers it.
 
 What still needs a person when upgrading pypowsybl — newly required attributes, new bay helpers, the values the enum
 script reports — and the order to do it in are on a page of their own: [upgrading_pypowsybl.md](upgrading_pypowsybl.md).
