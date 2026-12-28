@@ -177,8 +177,8 @@ profile instead (§15).
 
 pypowsybl documents its creation attributes in a regular `- **name**: description` format. `doc_mining.py` parses the
 docstrings of a profile's `docs` calls **at runtime**, so the descriptions shown by `describe_element_creation` always
-come from the installed version. When a name is documented twice, the first description wins (pypowsybl 1.15
-and 1.16 document the shunt deadband as a second `target_v`). A unit stated in a description ("in MW") is used when the
+come from the installed version. When a name is documented twice, the first description wins (pypowsybl, up
+to 1.18, documents the shunt deadband as a second `target_v`). A unit stated in a description ("in MW") is used when the
 profile gives none. Mining never changes behavior: required attributes, enumerations and rules stay hand-written.
 
 ##### Schema-only profiles
@@ -532,7 +532,7 @@ same call already took down (the converter stations of a removed HVDC line) is `
 and an id given twice is processed once.
 
 An element named by a **voltage angle limit** is never removed, nor a voltage level or substation whose cascade would
-take one down, even with `cascade=True`: the item is `refused` and names the limit. pypowsybl (1.16) cannot remove or
+take one down, even with `cascade=True`: the item is `refused` and names the limit. pypowsybl (1.18) cannot remove or
 update a voltage angle limit, and `remove_elements` does not find it, so once an element it names is gone the limit
 points at a removed terminal and every AC load flow fails with *"Cannot access bus of removed equipment"* for the
 rest of the session. Such limits are not offered for creation for the same reason, but networks loaded from a file
@@ -668,7 +668,7 @@ and compares the installed version with the snapshot:
   creation, with an `ERROR` log naming the problem; a topology operation likewise is no longer offered;
 - a version change, or a coverage that moved, is logged as a `WARNING` with the types that changed group and the
   number whose attributes changed;
-- otherwise, one `INFO` line: "Creation profiles verified against pypowsybl 1.16.1".
+- otherwise, one `INFO` line: "Creation profiles verified against pypowsybl 1.18.0".
 
 The report is served on `GET /admin/creation-coverage`, protected by `MCP_AUTH_TOKEN` (see
 [monitoring.md](monitoring.md)).

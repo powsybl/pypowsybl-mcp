@@ -447,7 +447,7 @@ _register(
         managed=BAY_MANAGED,
         defaults={"regulation_mode": "VOLTAGE", "regulating": True},
         units={"b_min": "S", "b_max": "S", "target_v": "kV", "target_q": "MVAr"},
-        # pypowsybl (up to 1.16) has no OFF mode: a device that should not act is
+        # pypowsybl (up to 1.18) has no OFF mode: a device that should not act is
         # created with regulating=False.
         enums={
             "regulation_mode": ("VOLTAGE", "REACTIVE_POWER"),
@@ -998,7 +998,7 @@ _register(
             "target_deadband": 0.0,
             "regulated_side": "ONE",
         },
-        # pypowsybl (up to 1.16) has no FIXED_TAP mode: a phase shifter that should stay
+        # pypowsybl (up to 1.18) has no FIXED_TAP mode: a phase shifter that should stay
         # put is created with regulating=False.
         enums={
             "regulation_mode": ("CURRENT_LIMITER", "ACTIVE_POWER_CONTROL"),

@@ -10,7 +10,7 @@ A voltage angle limit holds the terminals of the two elements it names. Once one
 of them is removed -- or replaced, as the topology operations replace the lines
 they cut, tap or merge -- the limit points at a removed terminal and every AC
 load flow fails with "Cannot access bus of removed equipment" for the rest of the
-session. pypowsybl (1.16) has no call to remove or update such a limit, and
+session. pypowsybl (1.18) has no call to remove or update such a limit, and
 ``Network.remove_elements`` does not find it.
 
 So ``voltage_angle_limits`` is not offered for creation (``LEFT_OUT_TYPES``), and
