@@ -1,7 +1,7 @@
 ### Upgrading pypowsybl
 
-`pypowsybl-mcp` pins one exact pypowsybl version (`pypowsybl==1.16.1` in `pyproject.toml`), and pypowsybl bundles one
-exact powsybl-core version (7.3.0 for pypowsybl 1.16.1; `python -c "import pypowsybl; pypowsybl.print_version()"`
+`pypowsybl-mcp` pins one exact pypowsybl version (`pypowsybl==1.18.0` in `pyproject.toml`), and pypowsybl bundles one
+exact powsybl-core version (7.5.1 for pypowsybl 1.18.0; `python -c "import pypowsybl; pypowsybl.print_version()"`
 lists them). Moving to another version is a deliberate change. This page says what checks itself, what still needs
 a person, and in which order to do it.
 
