@@ -66,10 +66,10 @@ When `network_id` is omitted, every tool works on the session's current network.
 Every element type pypowsybl can create falls in one of three groups. The current lists are generated in
 [grid_extension.md](grid_extension.md#coverage-of-the-pypowsybl-creation-api).
 
-| Group           | Count (1.16.1) | What is checked                                                                 | Switching equipment |
+| Group           | Count (1.18.0) | What is checked                                                                 | Switching equipment |
 |-----------------|----------------|---------------------------------------------------------------------------------|---------------------|
 | **Profiled**    | 20             | Attribute names, types, required attributes, accepted values, rules; connection points are resolved and diagnosed. | Built by the bay helpers for injections and branches. |
-| **Schema only** | 8              | Attribute names and types; everything else is left to pypowsybl, whose error is returned as is. | None: the caller gives `voltage_level_id` with `bus_id` or `node`. |
+| **Schema only** | 10             | Attribute names and types; everything else is left to pypowsybl, whose error is returned as is. | None: the caller gives `voltage_level_id` with `bus_id` or `node`. |
 | **Unsupported** | 7              | Refused: `alias` (pypowsybl creates aliases with `add_aliases`, not a `create_*` call), and the types knowingly left out with their reason — the detailed DC model, `voltage_angle_limits`. | —                   |
 
 A name that is not creatable at all is refused with a message that says why:

@@ -108,7 +108,7 @@ snapshot at startup and disables any profile or topology operation that no longe
 
 <!-- begin generated creation coverage -->
 
-Generated from the profiles and from pypowsybl `1.16.1` by `scripts/creation_coverage.py`.
+Generated from the profiles and from pypowsybl `1.18.0` by `scripts/creation_coverage.py`.
 
 **20 element types have a profile**: required attributes, units, accepted values and rules are checked, and injections and branches are created with their switching equipment.
 
@@ -135,7 +135,7 @@ Generated from the profiles and from pypowsybl `1.16.1` by `scripts/creation_cov
 | `voltage_level` | `Network.create_voltage_levels`, `pp.network.create_voltage_level_topology` | The busbar system of a site at one nominal voltage, created with the connection points equipment attaches to. |
 | `vsc_converter_station` | `pp.network.create_vsc_converter_station_bay` | The AC end of a voltage-source HVDC link. |
 
-**8 element types have no profile and are created from their schema only**: attribute names and types are checked, the rest is left to pypowsybl, and no switching equipment is built.
+**10 element types have no profile and are created from their schema only**: attribute names and types are checked, the rest is left to pypowsybl, and no switching equipment is built.
 
 | `element_type` | pypowsybl call behind it | What it is |
 |----------------|--------------------------|------------|
@@ -144,7 +144,9 @@ Generated from the profiles and from pypowsybl `1.16.1` by `scripts/creation_cov
 | `area_voltage_levels` | `Network.create_areas_voltage_levels`, `Network.get_areas_voltage_levels` | Associate voltage levels to (existing) areas. |
 | `bus` | `Network.create_buses` | Creates buses in bus-breaker voltage levels. |
 | `busbar_section` | `Network.create_busbar_sections` | Creates bus bar sections. |
+| `droop_curve_segment` | `Network.create_droop_curve_segments` | Creates AC/DC converter droop curve segments. |
 | `internal_connection` | `Network.create_internal_connections` | Creates internal connections. |
+| `overload_management_system` | `Network.create_overload_management_systems` | Create overload management systems. |
 | `switch` | `Network.create_switches` | Creates switches. |
 | `three_windings_transformer` | `Network.create_3_windings_transformers` | Creates three-winding transformers. |
 
