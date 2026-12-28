@@ -655,6 +655,46 @@ class RequiredWhenEquals(Rule):
 
 
 @dataclass(frozen=True)
+class RemoteSetpoint(Rule):
+    """A device regulating another element holds its setpoint in ``regulation_value``.
+
+    When an SVC is created with ``regulated_element_id`` but no
+    ``regulation_value``, pypowsybl 1.18 drops the element without an error, and
+    the SVC regulates its own bus. The setpoint is moved, not copied: left in
+    ``target_v``, it would also be kept as the setpoint of the SVC's own bus.
+    """
+
+    #: regulation mode -> the attribute its setpoint is given in
+    setpoints: tuple[tuple[str, str], ...]
+
+    needs_network = True
+
+    @property
+    def fields(self) -> tuple[str, ...]:
+        names = (name for _, name in self.setpoints)
+        return ("regulated_element_id", "regulation_mode", "regulation_value", *names)
+
+    def describe(self) -> str:
+        names = " or ".join(f"'{name}'" for _, name in self.setpoints)
+        return (
+            f"with 'regulated_element_id', {names} is the setpoint at that element "
+            "(sent as 'regulation_value')"
+        )
+
+    def apply(self, context: CreationContext) -> None:
+        regulated = context.attributes.get("regulated_element_id")
+        if regulated in (None, context.element_id):
+            return
+        if regulated not in context.network.get_identifiables().index:
+            raise CreationError(
+                f"'regulated_element_id' is '{regulated}', which is not in the network"
+            )
+        name = dict(self.setpoints).get(context.attributes.get("regulation_mode"))
+        if not context.has("regulation_value") and context.has(name):
+            context.attributes["regulation_value"] = context.attributes.pop(name)
+
+
+@dataclass(frozen=True)
 class RowsRequired(Rule):
     """A table-shaped attribute that cannot be empty, e.g. the steps of a tap changer."""
 

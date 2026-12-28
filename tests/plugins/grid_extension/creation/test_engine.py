@@ -6,6 +6,8 @@
 
 """The creation pipeline, exercised against real pypowsybl networks."""
 
+import math
+
 import pypowsybl as pp
 import pytest
 
@@ -309,6 +311,62 @@ def test_create_static_var_compensator(engine, bus_breaker):
         bus_breaker.get_static_var_compensators().loc["SVC", "regulation_mode"]
         == "VOLTAGE"
     )
+
+
+NEW_SVC = {"id": "SVC_NEW", "bus": "S1VL2_BBS1", "b_min": -2e-3, "b_max": 2e-3}
+
+
+@pytest.mark.parametrize("regulating", [True, False])
+@pytest.mark.parametrize(
+    ("mode", "setpoint", "value"),
+    [("VOLTAGE", "target_v", 226.0), ("REACTIVE_POWER", "target_q", 20.0)],
+)
+def test_an_svc_regulates_the_element_it_is_given(
+    engine, node_breaker, mode, setpoint, value, regulating
+):
+    """pypowsybl 1.18 lets it regulate its own bus instead, without an error."""
+    engine.create(
+        node_breaker,
+        "static_var_compensator",
+        {
+            **NEW_SVC,
+            "regulation_mode": mode,
+            "regulating": regulating,
+            "regulated_element_id": "LD1",
+            setpoint: value,
+        },
+    )
+
+    svc = node_breaker.get_static_var_compensators().loc["SVC_NEW"]
+    assert svc["regulated_element_id"] == "LD1"
+    assert svc["regulation_mode"] == mode
+    assert svc["regulating"] == regulating
+    assert svc["regulation_value"] == value
+    # not a setpoint for its own bus, which is at another voltage
+    assert math.isnan(svc[f"local_{setpoint}"])
+
+
+def test_an_svc_given_itself_regulates_its_own_bus(engine, node_breaker):
+    engine.create(
+        node_breaker,
+        "static_var_compensator",
+        {**NEW_SVC, "regulated_element_id": "SVC_NEW", "target_v": 400.0},
+    )
+
+    svc = node_breaker.get_static_var_compensators().loc["SVC_NEW"]
+    assert svc["regulated_element_id"] == "SVC_NEW"
+    assert svc["local_target_v"] == 400.0
+
+
+def test_an_svc_cannot_regulate_an_unknown_element(engine, node_breaker):
+    with pytest.raises(CreationError, match="'NOPE', which is not in the network"):
+        engine.create(
+            node_breaker,
+            "static_var_compensator",
+            {**NEW_SVC, "regulated_element_id": "NOPE", "target_v": 226.0},
+        )
+
+    assert "SVC_NEW" not in node_breaker.get_static_var_compensators().index
 
 
 def test_create_ground_only_in_bus_breaker(engine, bus_breaker, node_breaker):

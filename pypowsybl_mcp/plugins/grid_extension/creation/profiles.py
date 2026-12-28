@@ -457,6 +457,10 @@ _register(
             rule.Ordered(("b_min", "b_max")),
             rule.RequiredWhenEquals("target_v", "regulation_mode", "VOLTAGE"),
             rule.RequiredWhenEquals("target_q", "regulation_mode", "REACTIVE_POWER"),
+            # after the two above: it moves the setpoint they require
+            rule.RemoteSetpoint(
+                (("VOLTAGE", "target_v"), ("REACTIVE_POWER", "target_q"))
+            ),
         ),
         derivations=(
             derive.PositionOrder("position_order"),
