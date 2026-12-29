@@ -348,6 +348,7 @@ Rules run after defaults and derivations, so they see the final values:
 | `RequiredIf`         | an attribute is required when another is true                     | generator `target_v` when `voltage_regulator_on` |
 | `RequiredWhenEquals` | required when another attribute has a given value                 | SVC `target_v` when `regulation_mode` is `VOLTAGE` |
 | `RemoteSetpoint`     | the setpoint of a device regulating another element goes to `regulation_value`; pypowsybl 1.18 otherwise makes it regulate its own bus, without an error | SVC with `regulated_element_id` and `target_v` |
+| `ExplicitRegulation` | the old on/off flag is not combined with `regulating`, `regulation_mode` or `regulation_value`, and a `regulation_mode` comes with `regulating`; pypowsybl 1.18 otherwise leaves the regulation off, often without an error | generator, VSC station, battery, shunt |
 | `DefaultUnless`      | give a value when missing, unless another attribute is true        | generator `target_q` = 0 unless regulating      |
 | `Ordered`            | values must be non-decreasing                                     | `min_p <= target_p <= max_p`                    |
 | `NonZero`, `Positive`, `AtLeast`, `AtMost` | bounds                                       | line `x` non-zero, at least one busbar          |

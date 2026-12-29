@@ -369,6 +369,95 @@ def test_an_svc_cannot_regulate_an_unknown_element(engine, node_breaker):
     assert "SVC_NEW" not in node_breaker.get_static_var_compensators().index
 
 
+REGULATING_TYPES = {
+    "generator": {"target_p": 100.0, "max_p": 200.0},
+    "vsc_converter_station": {"loss_factor": 0.1},
+    "battery": {"target_p": 10.0, "max_p": 50.0},
+    "shunt_compensator": {"b_per_section": 1e-3},
+}
+
+
+@pytest.mark.parametrize("element_type", ["generator", "vsc_converter_station"])
+@pytest.mark.parametrize(
+    "new_fields",
+    [
+        {"regulation_mode": "VOLTAGE", "local_target_q": 0.0},
+        {"regulation_value": 401.0, "local_target_q": 0.0},
+        {"regulating": True, "regulation_mode": "VOLTAGE"},
+        {"regulating": False},
+    ],
+)
+def test_the_old_regulation_flag_is_not_combined_with_the_new_fields(
+    engine, node_breaker, element_type, new_fields
+):
+    """pypowsybl 1.18 ignores the flag then, and the first two of these were
+    created without regulating."""
+    with pytest.raises(CreationError, match="'voltage_regulator_on' is ignored when"):
+        engine.create(
+            node_breaker,
+            element_type,
+            {
+                "id": "NEW",
+                "bus": "S2VL1_BBS",
+                **REGULATING_TYPES[element_type],
+                "voltage_regulator_on": True,
+                "target_v": 401.0,
+                **new_fields,
+            },
+        )
+
+    assert "NEW" not in node_breaker.get_identifiables().index
+
+
+@pytest.mark.parametrize("element_type", REGULATING_TYPES)
+def test_a_regulation_mode_says_whether_it_regulates(
+    engine, node_breaker, element_type
+):
+    attributes = {
+        "id": "NEW",
+        "bus": "S2VL1_BBS",
+        **REGULATING_TYPES[element_type],
+        "regulation_mode": "VOLTAGE",
+        "local_target_v": 401.0,
+    }
+    if element_type == "shunt_compensator":
+        attributes["target_deadband"] = 1.0
+
+    with pytest.raises(CreationError, match="'regulating' is required"):
+        engine.create(node_breaker, element_type, attributes)
+    engine.create(node_breaker, element_type, {**attributes, "regulating": True})
+
+    created = node_breaker.get_elements(
+        pp.network.ElementType.__members__[element_type.upper()]
+    ).loc["NEW"]
+    assert created["regulating"]
+    assert created["regulation_mode"] == "VOLTAGE"
+    assert created["local_target_v"] == 401.0
+
+
+@pytest.mark.parametrize("remote", [{}, {"regulated_element_id": "LD1"}])
+def test_the_old_regulation_fields_still_work(engine, node_breaker, remote):
+    engine.create(
+        node_breaker,
+        "generator",
+        {
+            "id": "NEW",
+            "bus": "S2VL1_BBS",
+            **REGULATING_TYPES["generator"],
+            "voltage_regulator_on": True,
+            "target_v": 226.0,
+            **remote,
+        },
+    )
+
+    generator = node_breaker.get_generators().loc["NEW"]
+    assert generator["regulating"]
+    assert generator["regulated_element_id"] == remote.get(
+        "regulated_element_id", "NEW"
+    )
+    assert generator["regulation_value" if remote else "local_target_v"] == 226.0
+
+
 def test_create_ground_only_in_bus_breaker(engine, bus_breaker, node_breaker):
     report = engine.create(bus_breaker, "ground", {"id": "GND", "bus": "B4"})
     assert "created ground 'GND'" in str(report)

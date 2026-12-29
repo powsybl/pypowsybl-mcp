@@ -328,6 +328,7 @@ _register(
             "direction": DIRECTIONS,
         },
         rules=(
+            rule.ExplicitRegulation("voltage_regulator_on"),
             rule.RequiredIf(
                 "target_v",
                 "voltage_regulator_on",
@@ -362,7 +363,10 @@ _register(
         defaults={"target_q": 0.0},
         units={"target_p": "MW", "max_p": "MW", "min_p": "MW", "target_q": "MVAr"},
         enums={"direction": DIRECTIONS},
-        rules=(rule.Ordered(("min_p", "target_p", "max_p")),),
+        rules=(
+            rule.ExplicitRegulation(),
+            rule.Ordered(("min_p", "target_p", "max_p")),
+        ),
         derivations=(
             derive.Negated("min_p", "max_p"),
             derive.PositionOrder("position_order"),
@@ -406,6 +410,7 @@ _register(
             derive.DirectionOnlyInNodeBreaker("direction"),
         ),
         rules=(
+            rule.ExplicitRegulation(),
             rule.Exclusive(
                 ("b_per_section", "g_per_section", "max_section_count"),
                 ("sections",),
@@ -487,6 +492,7 @@ _register(
         units={"target_v": "kV", "target_q": "MVAr", "loss_factor": "percent"},
         enums={"direction": DIRECTIONS},
         rules=(
+            rule.ExplicitRegulation("voltage_regulator_on"),
             rule.RequiredIf("target_v", "voltage_regulator_on"),
             rule.DefaultUnless("target_q", 0.0, "voltage_regulator_on"),
         ),

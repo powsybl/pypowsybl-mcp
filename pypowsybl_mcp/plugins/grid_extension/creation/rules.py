@@ -695,6 +695,48 @@ class RemoteSetpoint(Rule):
 
 
 @dataclass(frozen=True)
+class ExplicitRegulation(Rule):
+    """The regulation fields of pypowsybl 1.17 and later leave no doubt.
+
+    Once one of them is given, pypowsybl no longer reads the old on/off ``flag``
+    and leaves the regulation off unless ``regulating`` is true: a device meant
+    to regulate is created without regulating, often without an error.
+    """
+
+    #: the old on/off attribute, for the types that have one
+    flag: str = ""
+
+    NEW = ("regulating", "regulation_mode", "regulation_value")
+
+    @property
+    def fields(self) -> tuple[str, ...]:
+        return (self.flag, *self.NEW) if self.flag else self.NEW
+
+    def describe(self) -> str:
+        required = "'regulating' is required when 'regulation_mode' is given"
+        if not self.flag:
+            return required
+        names = ", ".join(f"'{name}'" for name in self.NEW)
+        return f"'{self.flag}' cannot be combined with {names}; {required}"
+
+    def apply(self, context: CreationContext) -> None:
+        given = [name for name in self.NEW if context.has(name)]
+        if given and self.flag and context.truthy(self.flag):
+            raise CreationError(
+                f"'{self.flag}' is ignored when '{given[0]}' is given. Give either "
+                f"'{self.flag}' and 'target_v', or 'regulating', 'regulation_mode' "
+                "and 'local_target_v' (to regulate another element: "
+                "'regulated_element_id' and 'regulation_value' instead of "
+                "'local_target_v')"
+            )
+        if "regulation_mode" in given and "regulating" not in given:
+            raise CreationError(
+                "'regulating' is required when 'regulation_mode' is given: true to "
+                "regulate, false to leave the regulation off"
+            )
+
+
+@dataclass(frozen=True)
 class RowsRequired(Rule):
     """A table-shaped attribute that cannot be empty, e.g. the steps of a tap changer."""
 
