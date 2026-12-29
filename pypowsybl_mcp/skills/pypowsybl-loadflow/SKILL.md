@@ -21,6 +21,13 @@ use the session's provider and parameters. `run_security_analysis` and the
 sensitivity tools run with pypowsybl's defaults. If the user changed the
 parameters, say so when you report their results.
 
+**Put back what you change.** A parameter changed for one study
+(`transformer_voltage_control_on` to replay faults with the tap changers, say)
+stays changed for every later load flow of the session. Note its value from
+`get_loadflow_params()` first, set it back with `update_loadflow_params` once the
+study is done, before the answer, and check it in `current_params`. Leave it changed
+only if the user asked for the setting itself, and say so.
+
 ## 2. Run
 
 * `run_loadflow()` runs an AC load flow on the working variant of the current
@@ -34,10 +41,9 @@ parameters, say so when you report their results.
     `update_loadflow_params(component_mode="MAIN_SYNCHRONOUS")`;
   * to diagnose, `use_reactive_limits=False`.
 
-  Before the retry, note the current values from `get_loadflow_params()`.
-  Afterwards, set back those you changed with `update_loadflow_params`. Do not
-  use `restore_default_loadflow_param()` for this: it would also discard the
-  user's other parameters and provider.
+  Afterwards, put back what you changed (section 1). Do not use
+  `restore_default_loadflow_param()` for this: it would also discard the user's
+  other parameters and provider.
 * `run_loadflow` returns only 10 sample buses (`v_mag` in kV). They are not the
   voltage picture of the grid. Use the checks below.
 

@@ -115,6 +115,18 @@ For one contingency the user names, or one that clearly dominates (see the
 5. `set_working_variant("<base>")`, and `remove_variant("n1_<element>")`
    unless the user wants to keep working from it.
 
+**Replaying contingencies with the tap changers** (or any other control): same
+steps for each one, with `update_loadflow_params(transformer_voltage_control_on=True)`
+before the first and its former value set back after the last.
+
+* A control that clears a high voltage can push another node, or another busbar of
+  the same substation, under its low limit. After each `run_loadflow`, run
+  `check_voltage_violations()` on the whole network, not only a read of the nodes
+  that were in violation, and compare it with the violations of N.
+* Report for each contingency what the control clears and what it creates, on both
+  limits. A replay that creates a violation is not a success: name the node, its
+  voltage and its limit in the answer, not only in a file.
+
 ## 6. Check a remedial action
 
 Test it in its own variant. When it acts decides how:
