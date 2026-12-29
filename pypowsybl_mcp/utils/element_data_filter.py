@@ -386,7 +386,7 @@ def _voltage_level_to_substation(network):
     return pd.Series(dtype=object)
 
 
-def _converter_station_voltage_levels(network):
+def converter_station_voltage_levels(network):
     """Map each converter station id -> its voltage_level_id (VSC and LCC)."""
     vl_by_station = {}
     for getter in ("get_vsc_converter_stations", "get_lcc_converter_stations"):
@@ -448,7 +448,7 @@ def attach_substation_geotags(elements_df, network, element_type):
         # Neither carries its voltage levels: they are those of its two ends.
         if element_type == "hvdc_line":
             end_prefix = "converter_station"
-            vl_by_end = _converter_station_voltage_levels(network)
+            vl_by_end = converter_station_voltage_levels(network)
         else:
             end_prefix = "boundary_line"
             vl_by_end = _boundary_line_voltage_levels(network)

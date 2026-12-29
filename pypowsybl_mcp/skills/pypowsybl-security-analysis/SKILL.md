@@ -25,6 +25,12 @@ separately.
   example `{"element_type": "line", "min_nominal_voltage": 225}`. One element
   type per call: `line`, `two_windings_transformer`, `generator` or
   `hvdc_line`. Run it again for another type.
+* **The N-1 of a country or of an RTE region**: add `country` or `regionCvg` to
+  that filter, `{"element_type": "line", "min_nominal_voltage": 225,
+  "regionCvg": "TOULOUSE"}`, whatever the number of elements. An element with one
+  side in the region is kept. Every violation of the network is still reported,
+  in the region or not. `region_ignorable` in `contingency_filter` means that the
+  network has no regions: nothing was analyzed.
 * **A short named list** (up to about 50 elements):
   `contingencies=[{"element_id": "L1", "contingency_id": "L1"}, ...]`.
 * `create_contingencies_list` previews or counts a set. Do not copy a large

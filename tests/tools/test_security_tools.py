@@ -215,6 +215,32 @@ async def test_run_security_analysis_auto_contingencies(sa_tools, mock_ctx):
 
 
 @pytest.mark.asyncio
+async def test_security_analysis_of_a_region(sa_tools, mock_ctx):
+    network = pp.network.create_four_substations_node_breaker_network()
+    network.add_elements_properties(id=["S1", "S4"], regionCvg=["TOULOUSE", "PARIS"])
+    sa_tools.get_proxy("test-session").networks["net1"] = network
+
+    listed = json.loads(
+        await sa_tools.create_contingencies_list(
+            network_id="net1", element_type="line", regionCvg="PARIS", ctx=mock_ctx
+        )
+    )
+    data = json.loads(
+        await sa_tools.run_security_analysis(
+            network_id="net1",
+            auto_contingencies={"element_type": "line", "regionCvg": "PARIS"},
+            ctx=mock_ctx,
+        )
+    )
+
+    assert [c["element_id"] for c in listed["contingencies"]] == ["LINE_S3S4"]
+    assert data["success"] is True
+    assert data["post_contingency"]["total_contingencies"] == 1
+    assert data["contingency_filter"]["element_type"] == "line"
+    assert data["contingency_filter"]["regionCvg"] == ["PARIS"]
+
+
+@pytest.mark.asyncio
 async def test_run_security_analysis_mutual_exclusion(sa_tools, mock_ctx):
     proxy = sa_tools.get_proxy("test-session")
     mock_net = MagicMock()

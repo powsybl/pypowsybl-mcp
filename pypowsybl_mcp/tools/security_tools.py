@@ -20,7 +20,9 @@ from pypowsybl_mcp.utils.artifact_utils import (
     normalize_return_options,
 )
 from pypowsybl_mcp.utils.element_data_filter import (
+    AssetScopeFilter,
     converter_station_nominal_voltages,
+    converter_station_voltage_levels,
     element_nominal_voltage,
 )
 from pypowsybl_mcp.utils.element_types import (
@@ -41,6 +43,14 @@ def register_security_tools(mcp: MCPServer, pypowsybl_proxies: TTLCache):
 # Statuses of a contingency whose post-fault state is known: solved, or left
 # unchanged by the contingency. Any other one means that it was not assessed.
 ASSESSED_STATUSES = frozenset({"CONVERGED", "NO_IMPACT"})
+
+# What auto_contingencies understands, element_type aside.
+CONTINGENCY_FILTERS = (
+    "min_nominal_voltage",
+    "max_nominal_voltage",
+    "country",
+    "regionCvg",
+)
 
 
 class SecurityTools(PyPowsyblTool):
@@ -133,11 +143,27 @@ class SecurityTools(PyPowsyblTool):
         return 0.0 if pd.isna(value) else value
 
     @staticmethod
+    def _voltage_levels_of(element_row, level_by_station: dict) -> list:
+        """Voltage levels an element is connected to, an HVDC line through its
+        converter stations."""
+        levels = [
+            element_row.get(key)
+            for key in ("voltage_level_id", "voltage_level1_id", "voltage_level2_id")
+        ]
+        levels += [
+            level_by_station.get(element_row.get(key))
+            for key in ("converter_station1_id", "converter_station2_id")
+        ]
+        return [level for level in levels if level is not None]
+
+    @staticmethod
     def _build_contingencies_from_filter(
         network,
         element_type: str,
         min_nominal_voltage: float | None = None,
         max_nominal_voltage: float | None = None,
+        country: str | list[str] | None = None,
+        regionCvg: str | list[str] | None = None,  # the IIDM property name
     ) -> dict:
         """Build N-1 single-element contingencies from topology filters.
 
@@ -145,7 +171,9 @@ class SecurityTools(PyPowsyblTool):
         so both tools apply the same element-type and voltage-filter rules.
         An element is kept when its nominal voltage lies within the requested
         band: min_nominal_voltage <= nominal_v <= max_nominal_voltage, each
-        bound applied only when provided (both inclusive).
+        bound applied only when provided (both inclusive), and when one of its
+        sides is in the requested countries and regions, as in the violation
+        checks (AssetScopeFilter).
         """
         # Only these element types make sense as N-1 contingencies. The getter
         # names come from the canonical map so they cannot drift from the rest
@@ -182,6 +210,13 @@ class SecurityTools(PyPowsyblTool):
             else {}
         )
 
+        geo_scope = AssetScopeFilter(network, country=country, regionCvg=regionCvg)
+        level_by_station = (
+            converter_station_voltage_levels(network)
+            if geo_scope.active and element_type == "hvdc_line"
+            else {}
+        )
+
         filtered_element_ids = []
         for element_id, row in elements_df.iterrows():
             nominal_v = SecurityTools._element_nominal_voltage(
@@ -195,18 +230,28 @@ class SecurityTools(PyPowsyblTool):
                 continue
             if max_nominal_voltage is not None and nominal_v > max_nominal_voltage:
                 continue
+            if geo_scope.active and not geo_scope.passes(
+                SecurityTools._voltage_levels_of(row, level_by_station)
+            ):
+                continue
             filtered_element_ids.append(element_id)
 
         contingencies = [
             {"element_id": eid, "contingency_id": f"{eid}_contingency"}
             for eid in filtered_element_ids
         ]
+        filters_applied = {
+            "min_nominal_voltage": min_nominal_voltage,
+            "max_nominal_voltage": max_nominal_voltage,
+        }
+        if geo_scope.active:
+            filters_applied = {
+                **geo_scope.describe(),
+                **filters_applied,
+            }
         return {
             "element_type": element_type,
-            "filters_applied": {
-                "min_nominal_voltage": min_nominal_voltage,
-                "max_nominal_voltage": max_nominal_voltage,
-            },
+            "filters_applied": filters_applied,
             "total_elements": total_elements,
             "filtered_count": len(contingencies),
             "contingencies": contingencies,
@@ -217,11 +262,13 @@ class SecurityTools(PyPowsyblTool):
         network,
         contingencies: list[dict] | str | None = None,
         auto_contingencies: dict | str | None = None,
-    ) -> tuple[list[dict], str]:
-        """Choose the contingency source and return the list to run.
+    ) -> tuple[list[dict], dict | None]:
+        """Choose the contingency source and return the list to run, with the filter
+        it was built from (None for an explicit list).
 
         The caller can either provide an explicit list or ask the tool to build
-        one from filters. Mixing both would be ambiguous, so it is rejected.
+        one from filters. Mixing both would be ambiguous, so it is rejected, and so
+        is an unknown filter: ignored, the analysis would cover more than asked.
         """
         contingencies = self._parse_json_if_needed(contingencies, "contingencies")
         auto_contingencies = self._parse_json_if_needed(
@@ -240,7 +287,7 @@ class SecurityTools(PyPowsyblTool):
         if contingencies is not None:
             if not isinstance(contingencies, list):
                 raise ValueError("Parameter 'contingencies' must be a list")
-            return contingencies, "manual"
+            return contingencies, None
 
         if not isinstance(auto_contingencies, dict):
             # ValueError kept for consistency with the other input-validation
@@ -249,13 +296,22 @@ class SecurityTools(PyPowsyblTool):
                 "Parameter 'auto_contingencies' must be an object"
             )
 
+        unknown = set(auto_contingencies) - {"element_type", *CONTINGENCY_FILTERS}
+        if unknown:
+            raise ValueError(
+                f"Unknown filter in 'auto_contingencies': {', '.join(sorted(unknown))}. "
+                f"Use element_type, {', '.join(CONTINGENCY_FILTERS)}"
+            )
+
         filter_result = self._build_contingencies_from_filter(
             network=network,
             element_type=auto_contingencies.get("element_type", "line"),
-            min_nominal_voltage=auto_contingencies.get("min_nominal_voltage"),
-            max_nominal_voltage=auto_contingencies.get("max_nominal_voltage"),
+            **{key: auto_contingencies.get(key) for key in CONTINGENCY_FILTERS},
         )
-        return filter_result["contingencies"], "auto"
+        return filter_result["contingencies"], {
+            "element_type": filter_result["element_type"],
+            **filter_result["filters_applied"],
+        }
 
     @staticmethod
     def _violation_passes(
@@ -403,8 +459,8 @@ class SecurityTools(PyPowsyblTool):
                 [{"element_id", "contingency_id"}], or that list as JSON.
             auto_contingencies (dict | str, optional): Instead, a filter:
                 {"element_type": "line" | "generator" | "two_windings_transformer"
-                | "hvdc_line", "min_nominal_voltage", "max_nominal_voltage"} (kV,
-                inclusive, as in create_contingencies_list).
+                | "hvdc_line", "min_nominal_voltage", "max_nominal_voltage",
+                "country", "regionCvg"}, as in create_contingencies_list.
             mode (str): "summary" (default) or "detail" (adds
                 contingencies_with_violations, at most detail_limit, default 25).
             top_k (int): Size of top_violating_contingencies and
@@ -494,7 +550,7 @@ class SecurityTools(PyPowsyblTool):
             } or None
 
         try:
-            contingencies, contingency_source = self._resolve_contingencies(
+            contingencies, contingency_filter = self._resolve_contingencies(
                 network=network,
                 contingencies=contingencies,
                 auto_contingencies=auto_contingencies,
@@ -599,7 +655,14 @@ class SecurityTools(PyPowsyblTool):
                 "success": True,
                 "network_id": network_id,
                 "mode": mode,
-                "contingency_source": contingency_source,
+                "contingency_source": "manual"
+                if contingency_filter is None
+                else "auto",
+                **(
+                    {}
+                    if contingency_filter is None
+                    else {"contingency_filter": contingency_filter}
+                ),
                 "limit_type_filter": sorted(limit_type_filter)
                 if limit_type_filter
                 else None,
@@ -714,13 +777,15 @@ class SecurityTools(PyPowsyblTool):
         element_type: str = "line",
         min_nominal_voltage: float | None = None,
         max_nominal_voltage: float | None = None,
+        country: str | list[str] | None = None,
+        regionCvg: str | list[str] | None = None,
         limit: int | None = None,
         cursor: str | int | None = None,
         ctx: Context = None,  # MCPServer injects this
     ) -> str:
         """
         List single-element contingencies for run_security_analysis, filtered by
-        element type and nominal voltage.
+        element type, nominal voltage, country and region.
 
         Use it to preview or count a contingency set. To analyze it, pass the same
         filter to run_security_analysis(auto_contingencies=...) rather than copying a
@@ -735,6 +800,9 @@ class SecurityTools(PyPowsyblTool):
                 inclusive. A line or transformer uses the higher of its two voltage
                 levels, an HVDC line the AC side of its converter stations, a
                 generator its own voltage level.
+            country, regionCvg (str | list[str], optional): Keep the elements with a
+                side in these substation countries (ISO codes) or RTE regions
+                (absent on other networks). A list or a comma-separated string.
             limit, cursor: Pagination of the contingencies.
 
         Returns:
@@ -756,6 +824,8 @@ class SecurityTools(PyPowsyblTool):
                 element_type=element_type,
                 min_nominal_voltage=min_nominal_voltage,
                 max_nominal_voltage=max_nominal_voltage,
+                country=country,
+                regionCvg=regionCvg,
             )
 
             result = {
