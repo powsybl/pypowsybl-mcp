@@ -399,6 +399,14 @@ def _converter_station_voltage_levels(network):
     return vl_by_station
 
 
+def _boundary_line_voltage_levels(network):
+    """Map each boundary line id -> its voltage_level_id."""
+    lines = network.get_boundary_lines()
+    if isinstance(lines, pd.DataFrame) and "voltage_level_id" in lines.columns:
+        return lines["voltage_level_id"].to_dict()
+    return {}
+
+
 def attach_substation_geotags(elements_df, network, element_type):
     """Attach country/regionCvg to each element via the voltage-level hop.
 
@@ -408,12 +416,26 @@ def attach_substation_geotags(elements_df, network, element_type):
       - two-sided branches (line, two_windings_transformer): country1/country2,
         regionCvg1/regionCvg2 (an interconnector spans two countries);
       - hvdc_line: per side, via its converter stations' voltage levels;
-      - substation: skipped (the columns are already on the table).
+      - tie_line: per side, via its boundary lines' voltage levels;
+      - substation: its own; regionCvg is a property, which the default columns
+        of get_substations() leave out;
+      - voltage_level: those of its substation.
     """
-    if elements_df is None or elements_df.empty or element_type == "substation":
+    if elements_df is None or elements_df.empty:
         return elements_df
 
     geotags = _substation_geotags(network)
+    if element_type in ("substation", "voltage_level"):
+        out = elements_df.copy()
+        if element_type == "substation":
+            substations = out.index.to_series()
+        else:
+            substations = out.get("substation_id")
+        if substations is not None:
+            for tag in _GEOTAG_COLUMNS:
+                out[tag] = substations.map(geotags[tag])
+        return out
+
     vl_to_sub = _voltage_level_to_substation(network)
 
     def tags_for(vl_series):
@@ -422,14 +444,18 @@ def attach_substation_geotags(elements_df, network, element_type):
 
     out = elements_df.copy()
 
-    if element_type == "hvdc_line":
-        vl_by_station = _converter_station_voltage_levels(network)
-        for end, col in (
-            ("1", "converter_station1_id"),
-            ("2", "converter_station2_id"),
-        ):
+    if element_type in ("hvdc_line", "tie_line"):
+        # Neither carries its voltage levels: they are those of its two ends.
+        if element_type == "hvdc_line":
+            end_prefix = "converter_station"
+            vl_by_end = _converter_station_voltage_levels(network)
+        else:
+            end_prefix = "boundary_line"
+            vl_by_end = _boundary_line_voltage_levels(network)
+        for end in ("1", "2"):
+            col = f"{end_prefix}{end}_id"
             if col in out.columns:
-                tags = tags_for(out[col].map(vl_by_station))
+                tags = tags_for(out[col].map(vl_by_end))
                 for tag in _GEOTAG_COLUMNS:
                     out[f"{tag}{end}"] = tags[tag]
         return out

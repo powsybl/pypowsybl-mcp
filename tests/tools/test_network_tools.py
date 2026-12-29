@@ -1362,6 +1362,77 @@ async def test_get_network_element_data_geotags_attach_and_filter(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "element_type, in_toulouse, in_paris",
+    [
+        ("substation", ["S1"], "S3"),
+        ("voltage_level", ["S1VL1", "S1VL2"], "S3VL1"),
+    ],
+)
+async def test_get_network_element_data_filters_on_the_region_of_the_substation(
+    network_tools, mock_ctx, element_type, in_toulouse, in_paris
+):
+    """regionCvg is a property of the substations: absent from the default columns
+    of the substations and of their voltage levels, which must not read as a
+    network without regions."""
+    import pypowsybl as pp
+
+    network = pp.network.create_four_substations_node_breaker_network()
+    network.add_elements_properties(id=["S1", "S3"], regionCvg=["TOULOUSE", "PARIS"])
+    network_tools.get_proxy("test-session").networks["net1"] = network
+
+    async def read(**kwargs):
+        return json.loads(
+            await network_tools.get_network_element_data(
+                network_id="net1",
+                element_type=element_type,
+                attach=["geotags"],
+                ctx=mock_ctx,
+                **kwargs,
+            )
+        )
+
+    data = await read(
+        conditions=[{"field": "regionCvg", "op": "==", "value": "TOULOUSE"}]
+    )
+    assert data["success"] is True
+    assert sorted(data["elements"]) == in_toulouse
+    assert data["elements"][in_toulouse[0]]["regionCvg"] == "TOULOUSE"
+    everything = await read(limit=10)
+    assert everything["elements"][in_paris]["regionCvg"] == "PARIS"
+
+
+@pytest.mark.asyncio
+async def test_get_network_element_data_filters_tie_lines_on_their_geotags(
+    network_tools, mock_ctx
+):
+    import pypowsybl as pp
+
+    network = pp.network.create_eurostag_tutorial_example1_with_tie_lines_and_areas()
+    network.update_substations(id="P2", country="BE")
+    network.add_elements_properties(id=["P1", "P2"], regionCvg=["LILLE", "BE"])
+    network_tools.get_proxy("test-session").networks["net1"] = network
+
+    async def read(field, value):
+        return json.loads(
+            await network_tools.get_network_element_data(
+                network_id="net1",
+                element_type="tie_line",
+                attach=["geotags"],
+                conditions=[{"field": field, "op": "==", "value": value}],
+                ctx=mock_ctx,
+            )
+        )
+
+    data = await read("country2", "BE")
+    assert data["success"] is True
+    assert sorted(data["elements"]) == ["NHV1_NHV2_1", "NHV1_NHV2_2"]
+    assert data["elements"]["NHV1_NHV2_1"]["country1"] == "FR"
+    assert data["elements"]["NHV1_NHV2_1"]["regionCvg1"] == "LILLE"
+    assert (await read("regionCvg1", "BE"))["matched_count"] == 0
+
+
+@pytest.mark.asyncio
 async def test_set_tap_position_ratio_success(network_tools, mock_ctx):
     import pypowsybl as pp
 
