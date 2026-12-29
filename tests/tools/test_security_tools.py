@@ -899,3 +899,149 @@ async def test_run_security_analysis_reports_a_real_post_fault_divergence(
     assert data["post_contingency"]["total_violations"] == 0
     assert data["post_contingency"]["not_converged"] == 1
     assert data["not_converged_contingencies"][0]["contingency_id"] == "C1"
+
+
+def _network_with_a_low_voltage_in_n():
+    """VLLOAD is under its limit in N, and lower still without one of the two lines,
+    whose loss overloads the other one and puts VLHV1 under its limit of 400 kV."""
+    network = pp.network.create_eurostag_tutorial_example1_network()
+    network.update_voltage_levels(id="VLLOAD", low_voltage_limit=150)
+    return network
+
+
+async def _analyze(sa_tools, mock_ctx, network, contingencies, **kwargs):
+    sa_tools.get_proxy("test-session").networks["net1"] = network
+    data = json.loads(
+        await sa_tools.run_security_analysis(
+            network_id="net1", contingencies=contingencies, ctx=mock_ctx, **kwargs
+        )
+    )
+    assert data["success"] is True, data
+    return data
+
+
+@pytest.mark.asyncio
+async def test_security_analysis_tells_new_violations_from_those_of_n(
+    sa_tools, mock_ctx
+):
+    data = await _analyze(
+        sa_tools,
+        mock_ctx,
+        _network_with_a_low_voltage_in_n(),
+        [{"element_id": "NHV1_NHV2_1", "contingency_id": "C1"}],
+    )
+
+    in_n = data["pre_contingency"]["violations"]
+    assert [(v["subject_id"], v["limit_type"]) for v in in_n] == [
+        ("VLLOAD", "LOW_VOLTAGE")
+    ]
+    rows = data["ranked_violations"]
+    old = [row for row in rows if not row["new"]]
+    new = [row for row in rows if row["new"]]
+    assert [row["subject_id"] for row in old] == ["VLLOAD"]
+    assert old[0]["n_value"] == in_n[0]["value"] > old[0]["value"]
+    assert {row["subject_id"] for row in new} == {"NHV1_NHV2_2", "VLHV1"}
+    assert {row["n_value"] for row in new} == {None}
+    post = data["post_contingency"]
+    assert post["new_violations"] == len(new)
+    assert post["contingencies_with_new_violations"] == 1
+    assert data["top_violating_contingencies"][0]["new_violation_count"] == len(new)
+
+
+@pytest.mark.asyncio
+async def test_a_contingency_that_only_keeps_the_violations_of_n_causes_none(
+    sa_tools, mock_ctx
+):
+    network = _network_with_a_low_voltage_in_n()
+    network.update_voltage_levels(id="VLHV1", low_voltage_limit=300)
+    data = await _analyze(
+        sa_tools,
+        mock_ctx,
+        network,
+        [{"element_id": "NHV1_NHV2_1", "contingency_id": "C1"}],
+        limit_type="LOW_VOLTAGE",
+    )
+
+    post = data["post_contingency"]
+    assert post["contingencies_with_violations"] == 1
+    assert post["contingencies_with_new_violations"] == 0
+    assert post["new_violations"] == 0
+
+
+def test_contingencies_that_create_violations_are_ranked_first():
+    def violation(subject_id, value):
+        return MagicMock(
+            subject_id=subject_id,
+            limit_type="CURRENT",
+            limit=100.0,
+            value=value,
+        )
+
+    ranked, _ = SecurityTools._compute_ranked_contingencies(
+        {
+            "MOSTLY_N": MagicMock(
+                limit_violations=[violation("A", 150.0), violation("B", 140.0)]
+            ),
+            "CREATES_ONE": MagicMock(limit_violations=[violation("C", 101.0)]),
+        },
+        n_state_values={("A", "CURRENT"): 120.0, ("B", "CURRENT"): 130.0},
+    )
+
+    assert [(r["contingency_id"], r["new_violation_count"]) for r in ranked] == [
+        ("CREATES_ONE", 1),
+        ("MOSTLY_N", 0),
+    ]
+
+
+@pytest.mark.asyncio
+async def test_a_violation_of_n_hidden_by_the_threshold_is_not_new(sa_tools, mock_ctx):
+    network = pp.network.create_eurostag_tutorial_example1_network()
+    # Enough for the lines to be slightly over their limit in N, far under 120 %.
+    network.update_loads(id="LOAD", p0=640)
+    contingencies = [{"element_id": "NHV1_NHV2_1", "contingency_id": "C1"}]
+    unfiltered = await _analyze(sa_tools, mock_ctx, network, contingencies)
+    assert "CURRENT" in {
+        v["limit_type"] for v in unfiltered["pre_contingency"]["violations"]
+    }
+
+    data = await _analyze(
+        sa_tools,
+        mock_ctx,
+        network,
+        contingencies,
+        limit_type="CURRENT",
+        threshold_percent=120,
+    )
+
+    assert data["pre_contingency"]["violations"] == []
+    assert data["ranked_violations"]
+    assert not any(row["new"] for row in data["ranked_violations"])
+
+
+@pytest.mark.asyncio
+async def test_security_analysis_counts_the_contingencies_left_out(sa_tools, mock_ctx):
+    network = pp.network.create_ieee14()
+    off, on, unnamed = network.get_lines().index[:3]
+    network.update_lines(id=off, connected1=False, connected2=False)
+
+    data = await _analyze(
+        sa_tools,
+        mock_ctx,
+        network,
+        [
+            {"element_id": off, "contingency_id": "off"},
+            {"element_id": on, "contingency_id": "on"},
+            {"element_id": unnamed},
+        ],
+    )
+
+    assert data["post_contingency"]["total_contingencies"] == 1
+    assert data["post_contingency"]["not_analyzed"] == 2
+    assert data["not_analyzed_contingencies"]["ids"] == ["off", unnamed]
+    assert "main grid" in data["not_analyzed_contingencies"]["reason"]
+
+    data = await _analyze(
+        sa_tools, mock_ctx, network, [{"element_id": on, "contingency_id": "on"}]
+    )
+    assert data["post_contingency"]["not_analyzed"] == 0
+    assert "not_analyzed_contingencies" not in data

@@ -137,7 +137,7 @@ default: see [grid_extension.md](grid_extension.md). Turn it off with
 
 | Tool                        | Description                                                                  |
 |-----------------------------|------------------------------------------------------------------------------|
-| `run_security_analysis`     | Run N-1 (or N-k) security analysis using a contingency list; pass `threshold_percent` (with `limit_type="CURRENT"`) to keep only overloads. Contingencies whose load flow does not converge are counted in `not_converged` and named in `not_converged_contingencies`. |
+| `run_security_analysis`     | Run N-1 (or N-k) security analysis using a contingency list; pass `threshold_percent` (with `limit_type="CURRENT"`) to keep only overloads. Contingencies whose load flow does not converge are counted in `not_converged` and named in `not_converged_contingencies`, those left out because their element is not connected to the main grid in `not_analyzed`. Each violation says whether it is `new` or already there in the N state, at `n_value`. |
 | `create_contingencies_list` | Automatically generate a contingency list from the current network topology, filtered by element type, nominal voltage, `country` and `regionCvg`. `run_security_analysis` takes the same filters in `auto_contingencies`, and rejects any other. |
 
 ---

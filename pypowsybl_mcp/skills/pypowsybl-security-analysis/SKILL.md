@@ -17,7 +17,8 @@ settings (`get_loadflow_provider_info` does not apply to it).
 Run `run_loadflow()` on the working variant. If it does not converge, the N-1
 cannot be assessed: report that and stop. Violations already present in N show
 up in `pre_contingency`. They are N findings, not N-1 ones: report them
-separately.
+separately. They come back, with `new` false, under each contingency that leaves
+them as they are or makes them worse: it does not cause them.
 
 ## 2. Choose the contingency set
 
@@ -67,6 +68,15 @@ run_security_analysis(
   have no violation listed because nothing could be computed, not because the
   grid holds. Never call them secure, nor a remedial action validated by them:
   report them as a possible voltage collapse, before the overloads.
+* **The contingencies that cause a violation** are those with a
+  `new_violation_count` above 0, first in `top_violating_contingencies` and
+  counted by `contingencies_with_new_violations`. Replay, list or fix these, not
+  every one of `contingencies_with_violations`. In a file, keep the rows where
+  `new` is true. A row with `new` false can still be worse than before the fault:
+  compare its `value` with its `n_value`, and report a clear worsening apart.
+* **`not_analyzed`** counts the contingencies left out of the analysis, most often
+  because the element is not connected to the main grid. Give their number with
+  the total when you state what was covered.
 * **Network-wide figures** come from `post_contingency`: `total_contingencies`,
   `contingencies_with_violations`, `total_violations` (after the filters),
   `violation_types_breakdown` and `all_violations_count` (before them). Never
