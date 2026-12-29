@@ -7,6 +7,11 @@
 import os
 import ssl
 
+# PowSyBl translates its messages into the language of the system (since
+# pypowsybl 1.17), while the tools and skills are in English. The language is
+# read once, when pypowsybl is loaded, so this has to come before its import.
+os.environ["LC_ALL"] = "C.UTF-8"
+
 import pypowsybl as pp
 from dotenv import find_dotenv, load_dotenv
 from loguru import logger

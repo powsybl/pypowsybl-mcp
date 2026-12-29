@@ -8,6 +8,8 @@
 
 import pytest
 
+import pypowsybl_mcp  # noqa: F401 - before pypowsybl: it sets its language
+
 
 @pytest.fixture(autouse=True)
 def no_online_enum_check(monkeypatch):

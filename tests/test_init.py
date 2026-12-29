@@ -139,3 +139,32 @@ def test_dotenv_is_read_from_the_current_directory(tmp_path):
     )
 
     assert result.stdout.strip() == "https://from-cwd.example"
+
+
+FRENCH = {"LC_ALL": "fr_FR.UTF-8", "LANG": "fr_FR.UTF-8", "LANGUAGE": "fr_FR:fr"}
+
+CHECK_PARAMETERS = """
+from pypowsybl_mcp.proxy import pp, report_messages
+report_node = pp.report.ReportNode()
+pp.loadflow.check_loadflow_parameters(
+    pp.loadflow.Parameters(write_slack_bus=True),
+    provider="DynaFlow",
+    report_node=report_node,
+)
+print(report_messages(report_node))
+"""
+
+
+def test_powsybl_messages_are_in_english_on_a_french_machine():
+    # The language is read once, when pypowsybl is loaded: a new process is needed.
+    # Where the French locale is not installed, PowSyBl speaks English anyway.
+    result = subprocess.run(
+        [sys.executable, "-c", CHECK_PARAMETERS],
+        env={**os.environ, **FRENCH},
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        check=True,
+    )
+
+    assert "'WriteSlackBus' is not supported by DynaFlow" in result.stdout
