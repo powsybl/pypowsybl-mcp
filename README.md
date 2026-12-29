@@ -174,6 +174,8 @@ The container runs the `pypowsybl-mcp` command. Useful notes:
 - Put network files in `./data`; they are mounted in the container as `/app/data`.
 - Logs are written to `./logs/pypowsybl_mcp.log`, and the HTTP request lines to `./logs/access.log` (mounted as `/app/logs`, rotated every 10 MB, the 10 most recent rotated files kept, gzipped). `docker compose logs` shows both. Set `LOG_LEVEL` (default `INFO`) to change how much is logged, and `LOG_FORMAT=json` for a file that log collection tools can read; see [Configuration](docs/configuration.md).
 - Set `HOST_UID` and `HOST_GID` in `.env` if you need mounted files to keep the right ownership.
+- The Java heap of pypowsybl is limited to 16 GB: set `GRAALVM_OPTIONS` (e.g. `-Xmx8g`) in `.env` to change it. Outside
+  Docker, set it in the shell; see [Configuration](docs/configuration.md#java-memory-graalvm_options).
 
 ## Configure Codex
 

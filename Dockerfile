@@ -76,8 +76,10 @@ USER appuser
 
 # Defaults, overridden at run time (e.g. docker run -e MCP_PORT=8080, or the
 # .env file read by docker compose). The server listens on MCP_PORT.
+# GRAALVM_OPTIONS sets the maximum heap of pypowsybl's Java runtime.
 ENV MCP_PORT=9992 \
-    MCP_VERIFY_SSL=false
+    MCP_VERIFY_SSL=false \
+    GRAALVM_OPTIONS=-Xmx16g
 
 # Start the server
 CMD ["pypowsybl-mcp"]

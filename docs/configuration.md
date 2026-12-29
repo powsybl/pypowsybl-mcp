@@ -43,6 +43,25 @@ directory), and fill in the values. All variables are optional unless marked **r
 | `HOST_GID`              | `1000`    | GID of the host user; same purpose.                                         |
 | `NO_PROXY` / `no_proxy` | *(unset)* | Passed through to the container to avoid proxy issues on internal networks. |
 | `CHECK_CREATION_ENUMS`  | `true`    | Build argument: check the creation profiles' accepted values against powsybl-core while building the image, failing it on an unreviewed value. Needs GitHub; `false` for an offline build. |
+| `GRAALVM_OPTIONS`       | `-Xmx16g` | Options of pypowsybl's Java runtime, here its maximum heap; see [Java memory](#java-memory-graalvm_options). |
+
+##### Java memory (`GRAALVM_OPTIONS`)
+
+pypowsybl runs Java code compiled with GraalVM, whose maximum heap is set by `GRAALVM_OPTIONS`. Raise it if a large
+grid fails with `Garbage-collected heap size exceeded`, and keep it below the memory of the machine or container.
+
+- **Docker**: the image sets `-Xmx16g`. Override it in `.env` (docker compose) or with
+  `docker run -e GRAALVM_OPTIONS=-Xmx8g ...`.
+- **Local**: unset by default; pypowsybl then derives the maximum from the machine's memory. Set it in the shell, not
+  in `.env`, which is read after pypowsybl has started its Java runtime:
+
+  ```bash
+  GRAALVM_OPTIONS=-Xmx8g pypowsybl-mcp
+  ```
+
+See pypowsybl's
+[advanced parameters](https://github.com/powsybl/pypowsybl/blob/main/docs/user_guide/advanced_parameters.rst) for the
+other options.
 
 ---
 
