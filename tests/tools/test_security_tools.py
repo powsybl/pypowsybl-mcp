@@ -972,6 +972,7 @@ def test_contingencies_that_create_violations_are_ranked_first():
     def violation(subject_id, value):
         return MagicMock(
             subject_id=subject_id,
+            side="ONE",
             limit_type="CURRENT",
             limit=100.0,
             value=value,
@@ -984,13 +985,97 @@ def test_contingencies_that_create_violations_are_ranked_first():
             ),
             "CREATES_ONE": MagicMock(limit_violations=[violation("C", 101.0)]),
         },
-        n_state_values={("A", "CURRENT"): 120.0, ("B", "CURRENT"): 130.0},
+        n_state_values={
+            ("A", "ONE", "CURRENT"): 120.0,
+            ("B", "ONE", "CURRENT"): 130.0,
+        },
     )
 
     assert [(r["contingency_id"], r["new_violation_count"]) for r in ranked] == [
         ("CREATES_ONE", 1),
         ("MOSTLY_N", 0),
     ]
+
+
+def _set_current_limits(network, element_id, limit1, limit2):
+    network.create_loading_limits(
+        pd.DataFrame(
+            {
+                "element_id": [element_id] * 2,
+                "side": ["ONE", "TWO"],
+                "name": ["permanent_limit"] * 2,
+                "type": ["CURRENT"] * 2,
+                "value": [limit1, limit2],
+                "acceptable_duration": [-1] * 2,
+                "group_name": ["DEFAULT"] * 2,
+            }
+        ).set_index("element_id")
+    )
+
+
+@pytest.mark.asyncio
+async def test_an_overload_of_n_on_the_other_side_does_not_hide_a_new_one(
+    sa_tools, mock_ctx
+):
+    network = pp.network.create_eurostag_tutorial_example1_network()
+    pp.loadflow.run_ac(network)
+    transformer = network.get_2_windings_transformers().loc["NHV2_NLOAD"]
+    # Side TWO is over its limit in N, side ONE passes its own after the fault only.
+    _set_current_limits(
+        network, "NHV2_NLOAD", transformer.i1 * 1.01, transformer.i2 * 0.9
+    )
+    network.update_2_windings_transformers(
+        id="NHV2_NLOAD",
+        selected_limits_group_1="DEFAULT",
+        selected_limits_group_2="DEFAULT",
+    )
+
+    data = await _analyze(
+        sa_tools,
+        mock_ctx,
+        network,
+        [{"element_id": "NHV1_NHV2_1", "contingency_id": "C1"}],
+        limit_type="CURRENT",
+        mode="detail",
+    )
+
+    assert [v["subject_id"] for v in data["pre_contingency"]["violations"]] == [
+        "NHV2_NLOAD"
+    ]
+    side_one = [
+        row
+        for row in data["ranked_violations"]
+        if row["subject_id"] == "NHV2_NLOAD"
+        and row["limit"] == pytest.approx(transformer.i1 * 1.01, abs=0.01)
+    ]
+    assert [(row["new"], row["n_value"]) for row in side_one] == [(True, None)]
+    detail = data["contingencies_with_violations"][0]
+    assert detail["new_violation_count"] == sum(v["new"] for v in detail["violations"])
+
+
+@pytest.mark.asyncio
+async def test_no_contingency_is_analyzed_without_a_solution_in_n(sa_tools, mock_ctx):
+    network = pp.network.create_eurostag_tutorial_example1_network()
+    network.update_loads(id="LOAD", p0=5000)
+
+    data = await _analyze(
+        sa_tools,
+        mock_ctx,
+        network,
+        [
+            {"element_id": "NHV1_NHV2_1", "contingency_id": "C1"},
+            {"element_id": "NHV1_NHV2_2", "contingency_id": "C2"},
+        ],
+        top_k=1,
+    )
+
+    assert data["pre_contingency"]["status"] != "CONVERGED"
+    assert data["post_contingency"]["not_analyzed"] == 2
+    left_out = data["not_analyzed_contingencies"]
+    assert left_out["ids"] == ["C1"]
+    assert "N state has no load-flow solution" in left_out["reason"]
+    assert "main grid" not in left_out["reason"]
+    assert "Only 1 are listed" in left_out["reason"]
 
 
 @pytest.mark.asyncio

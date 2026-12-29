@@ -86,6 +86,17 @@ class SecurityTools(PyPowsyblTool):
         return str(limit_type) if limit_type is not None else "UNKNOWN"
 
     @staticmethod
+    def _violation_key(violation) -> tuple:
+        """What a violation is about: the element, its side (each has its own
+        current) and the kind of limit. Tells whether it was already there in N."""
+        side = getattr(violation, "side", None)
+        return (
+            getattr(violation, "subject_id", None),
+            getattr(side, "name", side),
+            SecurityTools._limit_type_name(violation),
+        )
+
+    @staticmethod
     def _limit_violation_data(violation) -> dict:
         """Format one limit violation in the JSON shape returned by this tool."""
         return {
@@ -347,9 +358,9 @@ class SecurityTools(PyPowsyblTool):
         The contingency that creates the most problems comes first, then the one
         with the most problems. A violation already there in the N state
         (n_state_values, see _n_state_values) is not created by the contingency, yet
-        the engine reports it again unless it gets better. Every violation gets
-        its loading and its overload in percent, so nobody has to compute them
-        again. Violations that do not pass the active filters (limit_type_filter,
+        the engine reports it again when it gets worse (a current: by more than 10 %,
+        its default threshold). Every violation gets its loading and its overload in
+        percent, so nobody has to compute them again. Violations that do not pass the active filters (limit_type_filter,
         threshold_percent — see _violation_passes) are dropped here, so every
         downstream view (ranked_violations, the detail list, the top-contingency
         counts and total_violations) stays consistent with the filter.
@@ -371,7 +382,7 @@ class SecurityTools(PyPowsyblTool):
                 )
                 violation_data["loading_percent"] = loading_percent
                 violation_data["excess_percent"] = excess_percent
-                n_value = n_state_values.get((violation_data["subject_id"], limit_type))
+                n_value = n_state_values.get(SecurityTools._violation_key(violation))
                 violation_data["new"] = n_value is None
                 violation_data["n_value"] = n_value
                 if not SecurityTools._violation_passes(
@@ -401,14 +412,15 @@ class SecurityTools(PyPowsyblTool):
         return ranked_contingencies, total_violations
 
     @staticmethod
-    def _n_state_values(violations: list[dict]) -> dict[tuple, float]:
-        """Value of each element past a limit in the N state, by element and kind of
-        limit: the worst one when several of its sides or limits are violated."""
+    def _n_state_values(violations) -> dict[tuple, float]:
+        """Value of each violation of the N state, by _violation_key: the worst one
+        when several share it (the buses of a voltage level)."""
         values: dict[tuple, float] = {}
         for violation in violations:
-            key = (violation["subject_id"], violation["limit_type"])
-            worst = min if violation["limit_type"] == "LOW_VOLTAGE" else max
-            values[key] = worst(values.get(key, violation["value"]), violation["value"])
+            key = SecurityTools._violation_key(violation)
+            data = SecurityTools._limit_violation_data(violation)
+            worst = min if data["limit_type"] == "LOW_VOLTAGE" else max
+            values[key] = worst(values.get(key, data["value"]), data["value"])
         return values
 
     @staticmethod
@@ -495,8 +507,9 @@ class SecurityTools(PyPowsyblTool):
                 "country", "regionCvg"}, as in create_contingencies_list.
             mode (str): "summary" (default) or "detail" (adds
                 contingencies_with_violations, at most detail_limit, default 25).
-            top_k (int): Size of top_violating_contingencies and
-                not_converged_contingencies. Default 10.
+            top_k (int): Size of top_violating_contingencies,
+                not_converged_contingencies and not_analyzed_contingencies.
+                Default 10.
             limit_type (str, optional): Kinds to keep, comma-separated:
                 "CURRENT", "HIGH_VOLTAGE", "LOW_VOLTAGE". Default: all.
             top_violations (int): Rows of ranked_violations. Default 20.
@@ -511,9 +524,10 @@ class SecurityTools(PyPowsyblTool):
             post_contingency (total_contingencies, contingencies_with_violations,
             total_violations, the same two counts for new violations, not_converged,
             not_analyzed), not_converged_contingencies (violations unknown, not
-            secure), ranked_violations (furthest past their limit first; "new": false
-            if already past it in N, at n_value), and top_violating_contingencies
-            (most new violations first) or contingencies_with_violations.
+            secure), not_analyzed_contingencies (ids, reason), ranked_violations
+            (furthest past their limit first; "new": false if already past it in N,
+            at n_value), and top_violating_contingencies (most new violations first)
+            or contingencies_with_violations.
         """
         try:
             proxy, network_id, network = self.resolve_network(ctx, network_id)
@@ -611,10 +625,11 @@ class SecurityTools(PyPowsyblTool):
             pre_contingency_result = results.pre_contingency_result
             pre_contingency_violations = []
             # Before the filters: a violation of N that they hide is still not new.
-            all_pre_contingency_violations = []
+            n_state_values = {}
 
             if hasattr(pre_contingency_result, "limit_violations"):
                 violations = pre_contingency_result.limit_violations
+                n_state_values = self._n_state_values(violations)
                 for violation in violations:
                     limit_type = self._limit_type_name(violation)
                     violation_data = self._limit_violation_data(violation)
@@ -623,7 +638,6 @@ class SecurityTools(PyPowsyblTool):
                     )
                     violation_data["loading_percent"] = loading_percent
                     violation_data["excess_percent"] = excess_percent
-                    all_pre_contingency_violations.append(violation_data)
                     # Same filters as the post-contingency views, so the whole
                     # response obeys one lens (limit_type + threshold).
                     if not self._violation_passes(
@@ -658,7 +672,7 @@ class SecurityTools(PyPowsyblTool):
                 post_contingency_results,
                 limit_type_filter,
                 threshold_percent,
-                self._n_state_values(all_pre_contingency_violations),
+                n_state_values,
             )
             contingencies_with_violations_list = [
                 item for item in ranked_contingencies if item["violation_count"] > 0
@@ -720,11 +734,23 @@ class SecurityTools(PyPowsyblTool):
             }
 
             if not_analyzed:
+                reason = "Out of the analysis, so neither secure nor not: "
+                if pre_contingency_data["status"] in ASSESSED_STATUSES:
+                    reason += (
+                        "the element is not connected to the main grid, or its "
+                        "contingency was given without a contingency_id or an "
+                        "element_id."
+                    )
+                else:
+                    reason += (
+                        "the N state has no load-flow solution "
+                        f"({pre_contingency_data['status']})."
+                    )
+                if len(not_analyzed) > top_k:
+                    reason += f" Only {top_k} are listed; raise top_k for the others."
                 result["not_analyzed_contingencies"] = {
                     "ids": not_analyzed[:top_k],
-                    "reason": "Out of the analysis, so neither secure nor not: the "
-                    "element is not connected to the main grid, or its contingency "
-                    "was given without a contingency_id or an element_id.",
+                    "reason": reason,
                 }
 
             if not_converged:
@@ -804,6 +830,7 @@ class SecurityTools(PyPowsyblTool):
                     {
                         "contingency_id": item["contingency_id"],
                         "status": item["status"],
+                        "new_violation_count": item["new_violation_count"],
                         "violations": item["violations"],
                     }
                     for item in limited_details

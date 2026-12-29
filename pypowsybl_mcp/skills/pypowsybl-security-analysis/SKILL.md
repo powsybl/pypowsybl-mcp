@@ -17,8 +17,10 @@ settings (`get_loadflow_provider_info` does not apply to it).
 Run `run_loadflow()` on the working variant. If it does not converge, the N-1
 cannot be assessed: report that and stop. Violations already present in N show
 up in `pre_contingency`. They are N findings, not N-1 ones: report them
-separately. They come back, with `new` false, under each contingency that leaves
-them as they are or makes them worse: it does not cause them.
+separately. They come back, with `new` false, under each contingency that makes
+them worse: it does not cause them. An overload comes back only when its current
+rises by more than 10 %: when it is not listed again, it can be relieved, unchanged
+or up to 10 % worse. Never report it as solved by the contingency.
 
 ## 2. Choose the contingency set
 
