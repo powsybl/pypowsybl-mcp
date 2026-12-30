@@ -99,6 +99,10 @@ run_security_analysis(
 
 ## 5. Drill into one contingency
 
+`get_outage_groups(["<element>"])` tells what the outage cuts off from the main
+grid, with the load and generation lost, without a load flow. The security analysis
+does not report it: a contingency without any violation can still lose a load.
+
 For one contingency the user names, or one that clearly dominates (see the
 `pypowsybl-variants` skill):
 

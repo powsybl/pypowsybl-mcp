@@ -2023,6 +2023,76 @@ class NetworkTools(PyPowsyblTool):
                     f"Could not restore working variant '{original_variant_id}': {e}"
                 )
 
+    async def get_outage_groups(
+        self,
+        element_ids: list[str],
+        network_id: str | None = None,
+        ctx: Context = None,  # MCPServer injects this
+    ) -> str:
+        """
+        Tell what goes out with an element when it trips, in the working variant: the
+        equipment it cuts off from the main grid, and the load and generation lost.
+        No load flow: for overloads and voltages, use run_security_analysis.
+
+        Args:
+            element_ids (list[str]): Lines, transformers, busbar sections, switches,
+                generators, ... Each one is a separate outage.
+            network_id (str, optional): Default: the current network.
+
+        Returns:
+            str: JSON with outages {element_id: {element_type, also_out {type: [ids]},
+            load_mw, generation_mw}}. also_out leaves out the element itself. The MW
+            are setpoints (p0, target_p), the element's own included. An element
+            already disconnected loses nothing.
+        """
+        try:
+            _, network_id, network = self.resolve_network(ctx, network_id)
+        except NetworkNotFoundError as e:
+            logger.warning(str(e))
+            return json.dumps({"success": False, "error": str(e)}, indent=2)
+
+        logger.debug(f"Getting outage groups for network '{network_id}'")
+
+        try:
+            groups = network.get_outage_groups(element_ids=element_ids)
+            types = network.get_identifiables(attributes=["type"])["type"].str.lower()
+            load = network.get_loads(attributes=["p0"])["p0"]
+            generation = pd.concat(
+                [
+                    network.get_generators(attributes=["target_p"])["target_p"],
+                    network.get_batteries(attributes=["target_p"])["target_p"],
+                ]
+            )
+
+            outages = {}
+            for element_id in dict.fromkeys(element_ids):
+                group = groups[element_id]
+                also_out: dict[str, list[str]] = {}
+                for lost_id in sorted(set(group) - {element_id}):
+                    also_out.setdefault(types[lost_id], []).append(lost_id)
+                outages[element_id] = {
+                    "element_type": types[element_id],
+                    "also_out": also_out,
+                    "load_mw": round(float(load[load.index.isin(group)].sum()), 2),
+                    "generation_mw": round(
+                        float(generation[generation.index.isin(group)].sum()), 2
+                    ),
+                }
+
+            return json.dumps(
+                {
+                    "success": True,
+                    "network_id": network_id,
+                    "variant_id": network.get_working_variant_id(),
+                    "outages": outages,
+                },
+                indent=2,
+            )
+
+        except (pp.PyPowsyblError, ValueError, KeyError) as e:
+            logger.error(f"Failed to get outage groups: {e}")
+            return json.dumps({"success": False, "error": str(e)}, indent=2)
+
     async def compare_variants(
         self,
         network_id: str | None = None,
