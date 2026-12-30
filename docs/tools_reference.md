@@ -76,6 +76,13 @@ in `conditions`; an element without the extension gets null. An extension not ke
 (`cgmesMetadataModels`, keyed by model URN) or with several rows per element (`linePosition`) is refused: read it with
 `get_network_extension_data`.
 
+Since 1.17, pypowsybl gives the regulation of a generator, VSC station, SVC, shunt, battery or ratio tap changer under
+two sets of column names. `get_network_element_data` and `compare_variants` show the old one (`target_v`,
+`voltage_regulator_on`), which `modify_network` also takes, and leave out the columns that repeat it (`local_target_v`,
+`regulating`, `regulation_value`…). A table shows both when one of its devices regulates in a mode the old names cannot
+describe: reactive power, the slope of an SVC, or any regulation of a battery. The new names always work in
+`conditions` and in the `columns` of `compare_variants`.
+
 `get_network_element_data`, `check_voltage_violations`, `check_current_violations`, `compare_variants` and
 `run_security_analysis` also take `return_as="artifact_json"` / `"artifact_csv"` to hand a large table over
 as a file instead of inlining it — see [Returning a big result as a file](#returning-a-big-result-as-a-file).

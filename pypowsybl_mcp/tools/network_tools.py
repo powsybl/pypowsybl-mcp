@@ -59,6 +59,7 @@ from pypowsybl_mcp.utils.pagination import (
     attach_pagination,
     paginate,
 )
+from pypowsybl_mcp.utils.regulation_columns import repeated_regulation_columns
 from pypowsybl_mcp.utils.user_session_management import get_session_id
 
 # Specification driving modify_network. Each element type maps to the network
@@ -1887,6 +1888,8 @@ class NetworkTools(PyPowsyblTool):
                 elements_df = attach_extension(elements_df, network, join)
 
             total_elements = len(elements_df)
+            # Left out of the answer only: a filter or a sort can still use them.
+            repeated = repeated_regulation_columns(elements_df, element_type)
             # Loud warning when this pure read shows flows that predate an edit, or
             # filters on some it cannot verify are a fresh converged AC solve.
             reliability = self._loadflow_reliability_block(
@@ -1903,7 +1906,7 @@ class NetworkTools(PyPowsyblTool):
                         element_type=element_type,
                         conditions=conditions,
                         order_by=order_by,
-                    )
+                    ).drop(columns=repeated)
                 except ValueError as e:
                     return json.dumps({"success": False, "error": str(e)}, indent=2)
 
@@ -1961,6 +1964,7 @@ class NetworkTools(PyPowsyblTool):
                 payload = attach_pagination(payload, pagination)
                 return json.dumps(payload, indent=2)
 
+            elements_df = elements_df.drop(columns=repeated)
             if return_mode == "artifact":
                 return json.dumps(
                     artifact_response(
@@ -2198,12 +2202,16 @@ class NetworkTools(PyPowsyblTool):
                 # instead of dropping them silently.
                 missing_columns = [c for c in columns if c not in present]
                 diff_cols = [c for c in columns if c in present]
-            elif column_types == "numeric":
-                diff_cols = [c for c in present if _is_true_numeric(df_a[c])]
-            elif column_types == "non_numeric":
-                diff_cols = [c for c in present if not _is_true_numeric(df_a[c])]
             else:
-                diff_cols = present
+                # One change, one name: unless a variant needs the new ones too.
+                repeated = set(
+                    repeated_regulation_columns(df_a, element_type)
+                ).intersection(repeated_regulation_columns(df_b, element_type))
+                diff_cols = [c for c in present if c not in repeated]
+                if column_types == "numeric":
+                    diff_cols = [c for c in diff_cols if _is_true_numeric(df_a[c])]
+                elif column_types == "non_numeric":
+                    diff_cols = [c for c in diff_cols if not _is_true_numeric(df_a[c])]
 
             a_common = df_a.loc[common, diff_cols]
             b_common = df_b.loc[common, diff_cols]

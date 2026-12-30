@@ -74,6 +74,9 @@ is a safety net for deployments, not a substitute for the review below.
    `KNOWN_NAMING_PITFALLS` corrects some of these pages: check they still hold.
 10. **Generated scripts.** The prompts of `generate_python_script` (`llm_utils/agents/code_generation.py`) cite
     pypowsybl calls.
+11. **Names of the regulation columns.** `utils/regulation_columns.py` leaves out the new names of pypowsybl 1.17 that
+    repeat the old ones. `test_regulation_columns.py` fails once pypowsybl drops the old names: move `modify_network`,
+    the creation profiles and the skills to the new ones in the same change.
 
 ---
 
