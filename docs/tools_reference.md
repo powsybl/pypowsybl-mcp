@@ -200,7 +200,7 @@ LLM**.
 
 | Tool                  | Description                                                                                                |
 |-----------------------|-------------------------------------------------------------------------------------------------------------|
-| `get_online_resource` | Fetch `pypowsybl` API reference documentation (from readthedocs) for a class or method; caches it server-side. |
+| `get_online_resource` | Fetch the API reference documentation of the installed `pypowsybl` version (from readthedocs) for a class or method; caches it server-side. |
 | `read_resource`       | Read back a documentation page already fetched this session with `get_online_resource`, from the cache.   |
 
 ---

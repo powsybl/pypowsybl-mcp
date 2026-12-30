@@ -8,10 +8,12 @@ import json
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import httpx2
+import pypowsybl as pp
 import pytest
 from cachetools import TTLCache
 
 from pypowsybl_mcp.tools.utils.resources import (
+    LATEST_URL_BASE,
     MAX_INLINE_CONTENT_CHARS,
     URL_BASE,
     _extract_main_content,
@@ -345,6 +347,79 @@ async def test_get_online_resource_http_error(
     assert result["success"] is False
     assert "Error fetching resource" in result["error"]
     mock_proxy.save_markdown_resource.assert_not_called()
+
+
+def make_mock_docs_site(pages):
+    """An httpx2.AsyncClient that knows only `pages`: any other URL is a 404."""
+
+    async def get(url, headers=None):
+        return httpx2.Response(
+            200 if url in pages else 404,
+            text=pages.get(url, "not found"),
+            request=httpx2.Request("GET", url),
+        )
+
+    client = MagicMock()
+    client.get = AsyncMock(side_effect=get)
+    client_cm = MagicMock()
+    client_cm.__aenter__.return_value = client
+    return client_cm
+
+
+async def _fetch_from(pages, mcp, pypowsybl_proxies, mock_ctx, method_name):
+    register_resource_tools(mcp, pypowsybl_proxies)
+    with patch(
+        "pypowsybl_mcp.tools.utils.resources.httpx2.AsyncClient",
+        return_value=make_mock_docs_site(pages),
+    ):
+        return json.loads(
+            await mcp.tools["get_online_resource"](
+                class_object="network", method_name=method_name, ctx=mock_ctx
+            )
+        )
+
+
+NEW_METHOD_PAGE = "api/pypowsybl.network.Network.new_method.html"
+
+
+def test_the_documentation_is_that_of_the_installed_version():
+    assert f"/en/v{pp.__version__}/" in URL_BASE
+
+
+@pytest.mark.asyncio
+async def test_a_method_the_installed_version_lacks_is_not_documented(
+    mcp, pypowsybl_proxies, mock_ctx
+):
+    """Reading it at "latest" would teach a call that fails."""
+    pages = {
+        f"{URL_BASE}/network.html": OVERVIEW_HTML,
+        f"{LATEST_URL_BASE}/{NEW_METHOD_PAGE}": DOC_PAGE_HTML,
+    }
+
+    result = await _fetch_from(
+        pages, mcp, pypowsybl_proxies, mock_ctx, "Network.new_method"
+    )
+
+    assert result["success"] is False
+    assert "404" in result["error"]
+
+
+@pytest.mark.asyncio
+async def test_a_version_without_online_documentation_reads_the_latest(
+    mcp, pypowsybl_proxies, mock_proxy, mock_ctx
+):
+    pages = {f"{LATEST_URL_BASE}/{NEW_METHOD_PAGE}": DOC_PAGE_HTML}
+
+    result = await _fetch_from(
+        pages, mcp, pypowsybl_proxies, mock_ctx, "Network.new_method"
+    )
+
+    assert result["success"] is True
+    assert result["content"].startswith("> **Version note:**")
+    assert "Create an empty network." in result["content"]
+    # read_resource returns the note too
+    cached_content = mock_proxy.save_markdown_resource.call_args[0][0]
+    assert cached_content.startswith("> **Version note:**")
 
 
 # --- read_resource ---

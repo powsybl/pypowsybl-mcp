@@ -69,9 +69,9 @@ is a safety net for deployments, not a substitute for the review below.
 8. **Security analysis, I/O and visualization.** Their tests also mostly mock pypowsybl. Smoke-test them on the
    running server: a security analysis, loading and exporting a network, a single-line and a network-area diagram
    (`pypowsybl_mcp/config/visualization_default_parameters.toml` names diagram parameters).
-9. **Online documentation.** `get_online_resource` reads pypowsybl's documentation at `latest`
-   (`URL_BASE` in `tools/utils/resources.py`), not at the pinned version, and `KNOWN_NAMING_PITFALLS` corrects some
-   of its pages: check they still hold.
+9. **Online documentation.** `get_online_resource` reads the pages of the pinned version
+   (`URL_BASE` in `tools/utils/resources.py`), and those of `latest`, with a note, when that version has none.
+   `KNOWN_NAMING_PITFALLS` corrects some of these pages: check they still hold.
 10. **Generated scripts.** The prompts of `generate_python_script` (`llm_utils/agents/code_generation.py`) cite
     pypowsybl calls.
 

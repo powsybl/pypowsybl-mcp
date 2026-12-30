@@ -7,6 +7,7 @@ import json
 import os
 
 import httpx2
+import pypowsybl as pp
 from bs4 import BeautifulSoup
 from cachetools import TTLCache
 from loguru import logger
@@ -17,7 +18,11 @@ from mcp.server.mcpserver import Context
 from pypowsybl_mcp.tools import PyPowsyblTool
 from pypowsybl_mcp.utils.user_session_management import get_session_id
 
-URL_BASE = "https://powsybl.readthedocs.io/projects/pypowsybl/en/latest/reference"
+DOCS_ROOT = "https://powsybl.readthedocs.io/projects/pypowsybl/en"
+# The pages of the installed version: "latest" also documents what it lacks.
+URL_BASE = f"{DOCS_ROOT}/v{pp.__version__}/reference"
+# Only for a version without pages of its own, such as a development build.
+LATEST_URL_BASE = f"{DOCS_ROOT}/latest/reference"
 HEADERS = {
     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/58.0.3029.110 Safari/537.3"
 }
@@ -61,6 +66,23 @@ def _pitfall_banner(class_object: str, method_name: str) -> str:
     if not note:
         return ""
     return f"> **Naming note (read before using):** {note}\n\n"
+
+
+async def _fetch_page(client: httpx2.AsyncClient, page: str) -> tuple[str, str]:
+    """The HTML of a reference page, and a banner when it is not the installed
+    version's: a page missing from a documented version stays an error."""
+    response = await client.get(f"{URL_BASE}/{page}", headers=HEADERS)
+    banner = ""
+    if response.status_code == 404:
+        index = await client.get(f"{URL_BASE}/network.html", headers=HEADERS)
+        if index.status_code == 404:
+            response = await client.get(f"{LATEST_URL_BASE}/{page}", headers=HEADERS)
+            banner = (
+                f"> **Version note:** pypowsybl {pp.__version__} has no online "
+                "documentation; this page describes the latest release.\n\n"
+            )
+    response.raise_for_status()
+    return response.text, banner
 
 
 def _truncate_for_inline(content: str, uri: str) -> str:
@@ -151,7 +173,7 @@ class ResourceTools(PyPowsyblTool):
         ctx: Context = None,
     ) -> str:
         """
-        Fetch a page of the official pypowsybl API documentation, as markdown.
+        Fetch a page of the installed pypowsybl's API documentation, as markdown.
 
         Call it for any pypowsybl API question (a method's name, signature,
         parameters, accepted values, behavior) and before writing pypowsybl code: do
@@ -192,9 +214,9 @@ class ResourceTools(PyPowsyblTool):
             )
 
         if method_name:
-            url = f"{URL_BASE}/api/pypowsybl.{class_object}.{method_name}.html"
+            page = f"api/pypowsybl.{class_object}.{method_name}.html"
         else:
-            url = f"{URL_BASE}/{class_object}.html"
+            page = f"{class_object}.html"
 
         try:
             session_id = get_session_id(ctx)
@@ -204,10 +226,8 @@ class ResourceTools(PyPowsyblTool):
                 proxy=os.getenv("https_proxy") or os.getenv("HTTPS_PROXY") or None,
                 follow_redirects=True,
             ) as client:
-                response = await client.get(url, headers=HEADERS)
-                response.raise_for_status()
+                html_content, version_note = await _fetch_page(client, page)
 
-            html_content = response.text
             if method_name:
                 content = _pitfall_banner(class_object, method_name) + md(
                     _extract_main_content(html_content)
@@ -229,6 +249,7 @@ class ResourceTools(PyPowsyblTool):
                     "names to get its full documentation."
                 )
 
+            content = version_note + content
             uri = proxy.save_markdown_resource(content, resource_id)
 
             logger.info(f"Resource fetched successfully: {uri}")
