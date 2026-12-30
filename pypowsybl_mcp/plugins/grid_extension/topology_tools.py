@@ -39,18 +39,15 @@ def register_topology_tools(mcp: MCPServer, pypowsybl_proxies: TTLCache):
 
 
 def _operations_sheet(indent: str) -> str:
-    """The operations and their attributes, for the tool's description."""
+    """The operations and their required attributes, for the tool's description.
+
+    The optional attributes are left to the descriptor a rejection carries and
+    to the pypowsybl-grid-extension skill, to keep the description short.
+    """
     lines = []
     for name, operation in sorted(OPERATIONS.items()):
-        optional = sorted(
-            set(operation.schema.names) - set(operation.required)
-            if operation.call
-            else ()
-        )
         lines.append(f"{name}: {operation.summary}")
         lines.append(f"    required: {', '.join(operation.required)}")
-        if optional:
-            lines.append(f"    optional: {', '.join(optional)}")
     # indented as the {operations} placeholder, which supplies the first line's
     return "\n".join(f"{indent}{line}" for line in lines).lstrip()
 
@@ -70,68 +67,24 @@ class TopologyTools(PyPowsyblTool):
         ctx: Context = None,  # MCPServer injects this
     ) -> str:
         """
-        Change how existing elements are connected: couple busbars, insert a
-        substation on a line, tap a line into another, or undo those.
-
-        **Only change the network when the user explicitly asked for it.** These
-        are long-term study tools (connection studies, network development),
-        never a way to fix a constraint on an operational case.
+        Change how existing lines and busbars are connected: insert a substation on
+        a line, tap a line into another, couple two busbars, or undo those. Only
+        when the user asked for it, never as a fix for a constraint. See the
+        pypowsybl-grid-extension skill.
 
         Args:
-            operation (str): The operation, named after pypowsybl's network
-                modification:
+            operation (str): One of:
                 {operations}
-            attributes (dict): Its attributes. A busbar is a busbar section id in
-                a node/breaker voltage level (element_type 'busbar_section' in
-                get_network_element_data), or a configured bus of the bus/breaker
-                view in a bus/breaker one (element_type
-                'bus_from_bus_breaker_view') -- never a bus of the bus view
-                ("VL1_0").
-            network_id (str, optional): Network to change. If None, uses the
-                current network. Default: None.
+            attributes (dict): The required attributes, plus optional ones
+                (position_percent, new line ids, ...) listed in a rejection's
+                hint. A busbar is a busbar section or a configured bus of the
+                bus/breaker view, never a bus-view bus ("VL1_0").
+            network_id (str, optional): Default: the current network.
 
         Returns:
-            str: JSON, with the same keys whatever the outcome:
-                - success, network_id, operation, methods (the pypowsybl call)
-                - created_ids, removed_ids: the elements that appeared or went,
-                  switches aside -- also on a failure, when pypowsybl had already
-                  changed part of the network
-                - switches: {{created, removed, orphans_removed}}; a revert removes
-                  the switches it would otherwise leave with nothing behind them
-                  (in bus/breaker, the empty bus they led to stays: pypowsybl
-                  cannot remove a bus)
-                - notes: e.g. a new line without limits
-                - errors: [{{problem, hint}}] on a rejection, hint being the
-                  operation's descriptor
-                - message: one line saying what happened
-                - loadflow_invalidated
-
-        Example Usage:
-            # insert substation S4 on LINE_S2S3, 40 % of the way from side 1
-            modify_network_topology("connect_voltage_level_on_line",
-                {{"bbs_or_bus_id": "S4VL1_BBS", "line_id": "LINE_S2S3",
-                 "position_percent": 40}})
-            # and undo it
-            modify_network_topology("revert_connect_voltage_level_on_line",
-                {{"line1_id": "LINE_S2S3_1", "line2_id": "LINE_S2S3_2",
-                 "line_id": "LINE_S2S3"}})
-
-        Notes:
-            - Checked before anything changes: the lines and busbars exist, a
-              position strictly between 0 and 100 %, a busbar at the line's
-              nominal voltage (a line cannot change voltage), and the ids
-              pypowsybl would create (line sections, tee point, bus/breaker bus
-              and switch) are free, and no voltage angle limit names a line the
-              operation replaces (pypowsybl could not remove the limit, and
-              every AC load flow would then fail)
-            - A line cut in two keeps its limits on both halves; a new line
-              tapped into another has none until loading_limits are added
-            - Cached load-flow results are cleared: re-run run_loadflow()
-
-        Related Tools:
-            - create_network_element(): Create the substation or busbar first
-            - remove_network_elements(): Remove elements
-            - run_loadflow(): Compute the new network state
+            str: JSON with success, created_ids and removed_ids (also after a
+            partial failure), switches, notes, errors [{{problem, hint}}] and
+            message.
         """
         try:
             proxy, network_id, network = self.resolve_network(ctx, network_id)

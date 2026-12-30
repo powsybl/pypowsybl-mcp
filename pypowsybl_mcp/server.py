@@ -12,7 +12,6 @@ Uses MCPServer for simplified server implementation.
 """
 
 import argparse
-import os
 import signal
 import sys
 import threading
@@ -21,12 +20,9 @@ from pathlib import Path
 
 from loguru import logger
 from mcp.server.mcpserver import Context, MCPServer
-from mcp.server.mcpserver.prompts import Prompt
-from mcp.server.mcpserver.resources import FileResource
 from starlette.requests import Request
 from starlette.responses import Response
 
-from pypowsybl_mcp import DEFAULT_PORT
 from pypowsybl_mcp.admin import register_admin_routes, server_version
 from pypowsybl_mcp.logging_setup import setup_logging, std_log_level
 from pypowsybl_mcp.plugins import (
@@ -50,18 +46,55 @@ from pypowsybl_mcp.tools.utils.io import register_io_tools
 from pypowsybl_mcp.tools.utils.resources import register_resource_tools
 from pypowsybl_mcp.tools.utils.session import register_session_tools
 from pypowsybl_mcp.tools.utils.visualization import register_visualization_tools
+from pypowsybl_mcp.utils import server_port
 from pypowsybl_mcp.utils.cachetools import ThreadSafeTTLCache
 from pypowsybl_mcp.utils.download_utils import (
     download_file_endpoint,
 )
 from pypowsybl_mcp.utils.instrumentation import instrument_tool_calls
 from pypowsybl_mcp.utils.session_registry import SESSIONS
+from pypowsybl_mcp.utils.skills import SKILLS
 from pypowsybl_mcp.utils.stateful_sessions import require_stateful_session
+
+# Short rules that hold for every use of the server, sent to clients once at
+# initialization. Facts about a single tool belong in its description, and
+# procedures in the skills (pypowsybl_mcp/skills/<name>/SKILL.md).
+SERVER_INSTRUCTIONS = """\
+Power grid analysis with PyPowsybl. Use these tools to load, inspect, draw and \
+export a network, run load flows, find overloads and voltage violations, run N-1 \
+security and sensitivity analyses (PTDF, PSDF, DCDF), study what-ifs in variants, \
+and modify, create or remove equipment.
+Rules for every tool:
+- Tools act on the session's current network (list_networks, switch_network) \
+unless given network_id, and on its working variant. Networks live in memory: \
+export_network saves them.
+- Every edit (setpoints, line and switch status, taps, created or removed \
+equipment) and set_working_variant clear the cached load flow: run run_loadflow \
+again before reading flows or voltages.
+- get_network_element_data and get_network_extension_data read InitialState \
+unless given variant_id.
+- Filter on the server (conditions, threshold_percent, limit_type) rather than \
+paging through whole tables, and pass return_as="artifact_csv" for long results.
+- Answer pypowsybl API questions from get_online_resource, not from memory.
+- Procedures are in skills, published as resources (skill://<name>/SKILL.md) \
+and prompts: pypowsybl-loadflow, pypowsybl-security-analysis, \
+pypowsybl-sensitivity, pypowsybl-variants, pypowsybl-element-types, \
+pypowsybl-remote-resource, and pypowsybl-grid-extension (creating and removing \
+equipment) when its plugin is loaded.
+"""
 
 # instantiate an MCP server client
 # Sessions hold state across tool calls, so stateless protocol versions are
 # refused (see utils/stateful_sessions.py).
-mcp = MCPServer("PyPowsybl MCP Server", middleware=[require_stateful_session])
+# The version is sent in the handshake: a client that caches the skills compares
+# it to know whether its copy may be out of date.
+mcp = MCPServer(
+    "PyPowsybl MCP Server",
+    version=server_version(),
+    instructions=SERVER_INSTRUCTIONS,
+    middleware=[require_stateful_session],
+    extensions=[SKILLS.extension],
+)
 
 # Create pypowsybl proxy instances
 MAX_NUMBER_OF_CLIENTS = 100
@@ -73,58 +106,12 @@ pypowsybl_proxies: ThreadSafeTTLCache[str, PyPowsyblMCPServerProxy] = (
 )
 
 # Resources
+# Skills follow the Agent Skills layout read by Claude and pydantic-ai,
+# skills/<name>/SKILL.md, and are published through the MCP Skills extension
+# (see utils/skills.py). Plugins add theirs the same way.
 SKILLS_DIR = Path(__file__).parent / "skills"
 
-
-def _skill_description(skill_path: Path) -> str:
-    """Extract the description field from a skill file's YAML frontmatter."""
-    lines = skill_path.read_text().splitlines()
-    if lines and lines[0].strip() == "---":
-        for line in lines[1:]:
-            if line.strip() == "---":
-                break
-            if line.startswith("description:"):
-                return line.removeprefix("description:").strip()
-    return f"Instructions from the '{skill_path.stem}' skill"
-
-
-def _make_skill_reader(skill_path: Path):
-    def read_skill() -> str:
-        return skill_path.read_text()
-
-    return read_skill
-
-
-def register_skill_resources_and_prompts(mcp: MCPServer):
-    """Expose each skill file as a listable MCP resource and as an MCP prompt.
-
-    Concrete resources (unlike URI templates) appear in resources/list, so
-    clients can discover the skills without knowing their names in advance.
-    Prompts are surfaced by clients such as Claude Code as slash commands,
-    letting the user inject the skill instructions into the conversation.
-    """
-    for skill_path in sorted(SKILLS_DIR.glob("*.md")):
-        description = _skill_description(skill_path)
-        mcp.add_resource(
-            FileResource(
-                uri=f"skills://skills/{skill_path.stem}",
-                path=skill_path.resolve(),
-                name=skill_path.stem,
-                description=description,
-                mime_type="text/markdown",
-            )
-        )
-        mcp.add_prompt(
-            Prompt.from_function(
-                _make_skill_reader(skill_path),
-                name=skill_path.stem,
-                description=description,
-            )
-        )
-
-
-# Resources
-register_skill_resources_and_prompts(mcp)
+SKILLS.publish(mcp, SKILLS_DIR)
 discover_and_load_resource_plugins(mcp, pypowsybl_proxies)
 
 
@@ -208,7 +195,7 @@ def main():
         mcp.run(
             transport="streamable-http",
             host="0.0.0.0",
-            port=int(os.getenv("MCP_PORT", DEFAULT_PORT)),
+            port=server_port(),
         )
     finally:
         if on_main_thread:

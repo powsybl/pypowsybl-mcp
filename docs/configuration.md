@@ -15,7 +15,7 @@ directory), and fill in the values. All variables are optional unless marked **r
 | Variable             | Default     | Description                                                                                                                       |
 |----------------------|-------------|-----------------------------------------------------------------------------------------------------------------------------------|
 | `MCP_PORT`           | `9992`      | TCP port the MCP server listens on.                                                                                               |
-| `MCP_PUBLIC_ADDRESS` | `localhost` | Hostname or IP embedded in download URLs returned by tools. Must be reachable from the LLM's environment.                         |
+| `MCP_PUBLIC_ADDRESS` | local IP address | Address embedded in the download URLs returned by tools: a host (`MCP_PORT` is added), a host with its port, or a full URL, used as it is (`https://pypowsybl-mcp.mydomain.com`). Must be reachable from the LLM's environment. |
 | `MCP_VERIFY_SSL`     | `false`     | Enable (`true`/`yes`/`1`/`on`/`enabled`) or disable (`false`/`no`/`0`/`off`/`disabled`) TLS certificate verification globally for HTTPS downloads (e.g. in `load_network_from_url`). Any other value is treated as disabled and logged as a warning. |
 | `DOWNLOAD_LINK_EXPIRY_SECONDS` | `3600` | Lifetime in seconds of the download links returned by the tools (exported networks, diagrams, generated scripts). |
 | `MCP_AUTH_TOKEN`     | *(unset)*   | Secret token protecting the admin tools (`set_session_id`, `duplicate_session`) and the admin HTTP API (`/admin/sessions`, and `/admin/creation-coverage` of the grid-extension plugin; see [Monitoring](monitoring.md)). If unset, both are disabled. |
@@ -43,6 +43,25 @@ directory), and fill in the values. All variables are optional unless marked **r
 | `HOST_GID`              | `1000`    | GID of the host user; same purpose.                                         |
 | `NO_PROXY` / `no_proxy` | *(unset)* | Passed through to the container to avoid proxy issues on internal networks. |
 | `CHECK_CREATION_ENUMS`  | `true`    | Build argument: check the creation profiles' accepted values against powsybl-core while building the image, failing it on an unreviewed value. Needs GitHub; `false` for an offline build. |
+| `GRAALVM_OPTIONS`       | `-Xmx16g` | Options of pypowsybl's Java runtime, here its maximum heap; see [Java memory](#java-memory-graalvm_options). |
+
+##### Java memory (`GRAALVM_OPTIONS`)
+
+pypowsybl runs Java code compiled with GraalVM, whose maximum heap is set by `GRAALVM_OPTIONS`. Raise it if a large
+grid fails with `Garbage-collected heap size exceeded`, and keep it below the memory of the machine or container.
+
+- **Docker**: the image sets `-Xmx16g`. Override it in `.env` (docker compose) or with
+  `docker run -e GRAALVM_OPTIONS=-Xmx8g ...`.
+- **Local**: unset by default; pypowsybl then derives the maximum from the machine's memory. Set it in the shell, not
+  in `.env`, which is read after pypowsybl has started its Java runtime:
+
+  ```bash
+  GRAALVM_OPTIONS=-Xmx8g pypowsybl-mcp
+  ```
+
+See pypowsybl's
+[advanced parameters](https://github.com/powsybl/pypowsybl/blob/main/docs/user_guide/advanced_parameters.rst) for the
+other options.
 
 ---
 

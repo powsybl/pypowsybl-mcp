@@ -7,6 +7,7 @@
 from unittest.mock import MagicMock
 
 import pandas as pd
+import pypowsybl as pp
 import pytest
 from cachetools import TTLCache
 
@@ -269,8 +270,8 @@ def test_resolve_contingencies_defaults():
     mock_net.get_lines.return_value = pd.DataFrame(index=["l1"])
 
     # Test default element_type="line"
-    contingencies, source = sa._resolve_contingencies(mock_net, auto_contingencies={})
-    assert source == "auto"
+    contingencies, applied = sa._resolve_contingencies(mock_net, auto_contingencies={})
+    assert applied["element_type"] == "line"
     assert len(contingencies) == 1
     assert contingencies[0]["element_id"] == "l1"
     mock_net.get_lines.assert_called_once()
@@ -369,6 +370,39 @@ def test_flatten_ranked_violations_sorts_and_keeps_every_row():
     assert [v["subject_id"] for v in top1] == ["L1"]
 
 
+def test_flatten_ranked_violations_puts_the_deepest_low_voltage_first():
+    def row(subject_id, limit_type, loading_percent):
+        return {
+            "subject_id": subject_id,
+            "limit_type": limit_type,
+            "loading_percent": loading_percent,
+        }
+
+    ranked = [
+        {
+            "contingency_id": "C1",
+            "status": "CONVERGED",
+            "violations": [
+                row("slightly_low", "LOW_VOLTAGE", 99.9),
+                row("very_low", "LOW_VOLTAGE", 75.5),
+                row("high", "HIGH_VOLTAGE", 104.0),
+                row("overload", "CURRENT", 110.0),
+            ],
+        }
+    ]
+
+    # Ranked by how far past its limit each one is, whatever the side.
+    out = SecurityTools._flatten_ranked_violations(ranked, None)
+    assert [v["subject_id"] for v in out] == [
+        "very_low",
+        "overload",
+        "high",
+        "slightly_low",
+    ]
+    # The reported loading stays value / limit.
+    assert out[0]["loading_percent"] == 75.5
+
+
 def test_violation_passes_threshold_applies_to_current_only():
     passes = SecurityTools._violation_passes
 
@@ -389,3 +423,77 @@ def test_violation_passes_threshold_applies_to_current_only():
     # limit_type_filter keeps only the requested kinds, independently.
     assert passes("HIGH_VOLTAGE", None, {"CURRENT"}, None) is False
     assert passes("CURRENT", 150.0, {"CURRENT"}, None) is True
+
+
+def _regional_network():
+    """Real network: S1 in TOULOUSE, S2 without a region, S3 and S4 in PARIS."""
+    network = pp.network.create_four_substations_node_breaker_network()
+    network.update_substations(id=["S1", "S2", "S3", "S4"], country=["FR"] * 3 + ["BE"])
+    network.add_elements_properties(
+        id=["S1", "S3", "S4"], regionCvg=["TOULOUSE", "PARIS", "PARIS"]
+    )
+    return network
+
+
+@pytest.mark.parametrize(
+    "element_type, scope, expected",
+    [
+        # A branch is in scope as soon as one of its sides is.
+        ("line", {"regionCvg": "PARIS"}, ["LINE_S2S3", "LINE_S3S4"]),
+        ("line", {"regionCvg": "TOULOUSE"}, []),
+        ("line", {"country": "BE"}, ["LINE_S3S4"]),
+        ("line", {"country": ["be"], "regionCvg": "paris"}, ["LINE_S3S4"]),
+        ("two_windings_transformer", {"regionCvg": "TOULOUSE"}, ["TWT"]),
+        ("two_windings_transformer", {"regionCvg": "PARIS"}, []),
+        ("generator", {"regionCvg": "TOULOUSE,PARIS"}, ["GH1", "GH2", "GH3", "GTH2"]),
+        ("hvdc_line", {"regionCvg": "TOULOUSE"}, ["HVDC1", "HVDC2"]),
+        ("hvdc_line", {"regionCvg": "PARIS"}, ["HVDC2"]),
+        ("hvdc_line", {"country": "BE"}, []),
+    ],
+)
+def test_build_contingencies_in_a_country_or_a_region(element_type, scope, expected):
+    res = SecurityTools._build_contingencies_from_filter(
+        _regional_network(), element_type, **scope
+    )
+
+    ids = sorted(c["element_id"] for c in res["contingencies"])
+    assert ids == expected
+    assert res["filtered_count"] == len(ids)
+
+
+def test_region_and_voltage_filters_combine():
+    network = _regional_network()
+
+    def kept(**filters):
+        res = SecurityTools._build_contingencies_from_filter(
+            network, "two_windings_transformer", regionCvg="TOULOUSE", **filters
+        )
+        return [c["element_id"] for c in res["contingencies"]]
+
+    assert kept(min_nominal_voltage=400) == ["TWT"]
+    assert kept(max_nominal_voltage=225) == []
+
+
+def test_region_filter_is_echoed_and_flags_a_network_without_regions():
+    build = SecurityTools._build_contingencies_from_filter
+
+    with_regions = build(_regional_network(), "line", regionCvg="paris")
+    assert with_regions["filters_applied"]["regionCvg"] == ["PARIS"]
+    assert "region_ignorable" not in with_regions["filters_applied"]
+
+    without = build(
+        pp.network.create_four_substations_node_breaker_network(),
+        "line",
+        regionCvg="PARIS",
+    )
+    assert without["filtered_count"] == 0
+    assert without["filters_applied"]["region_ignorable"] is True
+
+
+def test_unknown_auto_contingencies_filter_is_rejected():
+    """Ignored, it would run the whole network and pass for the asked scope."""
+    with pytest.raises(ValueError, match=r"region.*regionCvg"):
+        SecurityTools(MagicMock())._resolve_contingencies(
+            _regional_network(),
+            auto_contingencies={"element_type": "line", "region": "PARIS"},
+        )

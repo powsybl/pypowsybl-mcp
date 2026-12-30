@@ -4,14 +4,19 @@
 #  file, You can obtain one at http://mozilla.org/MPL/2.0/.
 #  SPDX-License-Identifier: MPL-2.0
 
+import re
 import signal
 import subprocess
 import sys
 import threading
+import tomllib
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import pytest
+from mcp.client import Client
+from mcp.extensions.skills.catalog import SkillCatalog
+from mcp.extensions.skills.types import LIST_SKILLS, ListSkillsRequestParams
 from mcp.server.mcpserver import MCPServer
 
 import pypowsybl_mcp
@@ -62,29 +67,123 @@ async def test_download_file_endpoint_handler():
         mock_endpoint.assert_called_once_with(mock_request)
 
 
+#: Upper bound of a tool description, whitespace collapsed (about 500 tokens).
+#: A description says what the tool does, when to use it and its arguments;
+#: procedures belong in the skills (pypowsybl_mcp/skills).
+MAX_DESCRIPTION_CHARS = 2000
+
+
 @pytest.mark.asyncio
-async def test_skill_resources_and_prompts_registered():
-    from pypowsybl_mcp.server import register_skill_resources_and_prompts
-
+async def test_tool_descriptions_stay_short():
     test_mcp = MCPServer("TestServer")
-    register_skill_resources_and_prompts(test_mcp)
+    register_tools(test_mcp)
 
-    # Skills are exposed as concrete resources, discoverable via resources/list
-    resources = await test_mcp.list_resources()
-    by_uri = {str(r.uri): r for r in resources}
-    assert "skills://skills/remote-resource" in by_uri
-    # Description comes from the skill file frontmatter, not a generic fallback
-    assert "pypowsybl" in by_uri["skills://skills/remote-resource"].description
+    too_long = {}
+    for tool in await test_mcp.list_tools():
+        size = len(" ".join((tool.description or "").split()))
+        if size > MAX_DESCRIPTION_CHARS:
+            too_long[tool.name] = size
+    assert not too_long, f"Move procedures to a skill: {too_long}"
 
-    contents = list(await test_mcp.read_resource("skills://skills/remote-resource"))
-    assert "get_online_resource" in contents[0].content
 
-    # Skills are also exposed as prompts (slash commands in Claude Code)
-    prompts = await test_mcp.list_prompts()
-    assert "remote-resource" in [p.name for p in prompts]
+def _all_skills():
+    from pypowsybl_mcp.plugins.grid_extension.plugin import SKILL_DIR
+    from pypowsybl_mcp.server import SKILLS_DIR
 
-    result = await test_mcp.get_prompt("remote-resource")
-    assert "get_online_resource" in result.messages[0].content.text
+    return list(SkillCatalog(SKILLS_DIR, SKILL_DIR).skills.values())
+
+
+def test_skills_follow_the_agent_skills_layout():
+    """<name>/SKILL.md, as Claude and pydantic-ai read skills."""
+    from pypowsybl_mcp.server import SKILLS_DIR
+
+    # no skill left as a loose markdown file
+    assert not list(SKILLS_DIR.glob("*.md"))
+    skills = _all_skills()  # SkillCatalog checks the name against the directory
+    assert len(skills) == 7
+    for skill in skills:
+        assert re.fullmatch(r"pypowsybl-[a-z0-9]+(-[a-z0-9]+)*", skill.name)
+        assert len(skill.name) <= 64
+        assert len(skill.description) <= 1024
+
+
+def test_the_package_data_holds_every_skill_file():
+    """The other tests read the source tree: a wheel only gets these patterns."""
+    package = Path(pypowsybl_mcp.__file__).parent
+    pyproject = tomllib.loads((package.parent / "pyproject.toml").read_text("utf-8"))
+    patterns = pyproject["tool"]["setuptools"]["package-data"]["pypowsybl_mcp"]
+    packaged = {path for pattern in patterns for path in package.glob(pattern)}
+
+    skills = set(package.glob("**/skills/*/SKILL.md"))
+    assert len(skills) == len(_all_skills())
+    skill_files = {
+        path for skill in skills for path in skill.parent.rglob("*") if path.is_file()
+    }
+    assert skill_files <= packaged
+
+
+def test_the_skills_name_each_of_their_files():
+    """A file is only read when SKILL.md names it, by its path in the skill."""
+    package = Path(pypowsybl_mcp.__file__).parent
+    for skill in package.glob("**/skills/*/SKILL.md"):
+        files = {
+            path.relative_to(skill.parent).as_posix()
+            for path in skill.parent.rglob("*.md")
+            if path != skill
+        }
+        named = {
+            page: set(re.findall(r"`(references/[^`]+)`", page.read_text("utf-8")))
+            for page in skill.parent.rglob("*.md")
+        }
+        assert named[skill] == files, skill.parent.name
+        for page, names in named.items():
+            assert names <= files, page
+
+
+def test_the_server_instructions_name_every_skill():
+    from pypowsybl_mcp.server import SERVER_INSTRUCTIONS, mcp
+
+    for skill in _all_skills():
+        assert skill.name in SERVER_INSTRUCTIONS
+    assert mcp.instructions == SERVER_INSTRUCTIONS
+
+
+@pytest.mark.asyncio
+async def test_a_client_reads_every_skill_on_a_stateful_connection():
+    """The plugin's skill included, although it is added after the server is created."""
+    from pypowsybl_mcp.server import mcp as server
+
+    async with Client(server, mode="legacy") as client:
+        assert "io.modelcontextprotocol/skills" in client.server_capabilities.extensions
+        listed = await client.request(LIST_SKILLS, ListSkillsRequestParams())
+        assert {skill.name for skill in listed.skills} == {
+            skill.name for skill in _all_skills()
+        }
+
+        # discoverable by a client without the extension
+        by_uri = {str(r.uri): r for r in (await client.list_resources()).resources}
+        for skill in listed.skills:
+            assert by_uri[skill.uri].description == skill.description
+
+        # The URIs of release 0.1.0, with the names of that time, are kept for one release
+        assert {uri for uri in by_uri if uri.startswith("skills://")} == {
+            "skills://skills/element-types",
+            "skills://skills/grid-extension",
+            "skills://skills/remote-resource",
+        }
+        for old_name in ("element-types", "grid-extension", "remote-resource"):
+            legacy = f"skills://skills/{old_name}"
+            current = f"skill://pypowsybl-{old_name}/SKILL.md"
+            assert by_uri[legacy].description == by_uri[current].description
+            (legacy_content,) = (await client.read_resource(legacy)).contents
+            (current_content,) = (await client.read_resource(current)).contents
+            assert legacy_content.text == current_content.text
+
+        # Skills are also exposed as prompts (slash commands in Claude Code)
+        prompts = {p.name: p for p in (await client.list_prompts()).prompts}
+        assert {skill.name for skill in listed.skills} <= set(prompts)
+        prompt = await client.get_prompt("pypowsybl-remote-resource")
+        assert "get_online_resource" in prompt.messages[0].content.text
 
 
 @pytest.mark.asyncio
@@ -371,3 +470,13 @@ def test_cli_without_options_runs_the_server():
         cli([])
 
     mock_main.assert_called_once_with()
+
+
+@pytest.mark.asyncio
+async def test_the_handshake_announces_the_server_version():
+    # Clients that cache the skills compare it with the version they cached.
+    from pypowsybl_mcp.admin import server_version
+    from pypowsybl_mcp.server import mcp as server
+
+    async with Client(server, mode="legacy") as client:
+        assert client.server_info.version == server_version() != ""

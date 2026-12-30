@@ -63,7 +63,7 @@
 
     <!-- Built-in skills -->
     <text x="96" y="316" font-size="11" fill="#334155">Built-in skills &#8594; resources &amp; prompts, via
-        register_skill_resources_and_prompts(mcp)
+        SKILLS.publish(mcp, SKILLS_DIR)
     </text>
 
     <!-- Plugin loaders strip -->

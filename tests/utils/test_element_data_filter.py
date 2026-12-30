@@ -794,6 +794,23 @@ def test_attach_geotags_hvdc_resolves_via_converter_stations():
     assert out.loc["HVDC1", "country2"] == "ES"
 
 
+def test_attach_geotags_tie_line_resolves_via_boundary_lines():
+    df = pd.DataFrame(
+        {"boundary_line1_id": ["BL1"], "boundary_line2_id": ["BL2"]}, index=["TIE1"]
+    )
+    network = _geo_network()
+    network.get_boundary_lines.return_value = pd.DataFrame(
+        {"voltage_level_id": ["VL2", "VL1"]}, index=["BL2", "BL1"]
+    )
+
+    out = attach_substation_geotags(df, network, "tie_line")
+
+    assert out.loc["TIE1", "country1"] == "FR"
+    assert out.loc["TIE1", "country2"] == "ES"
+    assert out.loc["TIE1", "regionCvg1"] == "PARIS"
+    assert out.loc["TIE1", "regionCvg2"] == "ES"
+
+
 def test_attach_geotags_missing_region_property_yields_empty_column():
     df = pd.DataFrame({"voltage_level_id": ["VL1"]}, index=["LOAD1"])
 
@@ -804,12 +821,41 @@ def test_attach_geotags_missing_region_property_yields_empty_column():
     assert pd.isna(out.loc["LOAD1", "regionCvg"])
 
 
-def test_attach_geotags_substation_type_is_unchanged():
-    df = pd.DataFrame({"country": ["FR"]}, index=["S1"])
+def test_attach_geotags_substation_gets_its_own_region():
+    # get_substations() has the country, but not the regionCvg property.
+    df = pd.DataFrame({"name": ["b", "a"], "country": ["ES", "FR"]}, index=["S2", "S1"])
 
     out = attach_substation_geotags(df, _geo_network(), "substation")
 
-    assert out is df
+    assert list(out["regionCvg"]) == ["ES", "PARIS"]
+    assert list(out["country"]) == ["ES", "FR"]
+    assert "regionCvg" not in df.columns
+
+
+def test_attach_geotags_voltage_level_gets_those_of_its_substation():
+    df = pd.DataFrame({"substation_id": ["S2", "S1"]}, index=["VL2", "VL1"])
+
+    out = attach_substation_geotags(df, _geo_network(), "voltage_level")
+
+    assert list(out["regionCvg"]) == ["ES", "PARIS"]
+    assert list(out["country"]) == ["ES", "FR"]
+
+
+def test_attach_geotags_voltage_level_without_substation_id_is_left_as_is():
+    df = pd.DataFrame({"nominal_v": [400.0]}, index=["VL1"])
+
+    out = attach_substation_geotags(df, _geo_network(), "voltage_level")
+
+    assert list(out.columns) == ["nominal_v"]
+
+
+def test_attach_geotags_substation_without_region_property():
+    df = pd.DataFrame({"country": ["FR"]}, index=["S1"])
+
+    out = attach_substation_geotags(df, _geo_network(with_region=False), "substation")
+
+    assert out.loc["S1", "country"] == "FR"
+    assert pd.isna(out.loc["S1", "regionCvg"])
 
 
 def test_attach_voltage_limits_on_bus_rows():

@@ -1,5 +1,5 @@
 ---
-name: element-types
+name: pypowsybl-element-types
 description: How to name network element types in PyPowsybl MCP tools (element_type argument of get_network_element_data, create_contingencies_list, run_security_analysis). Use when you need to translate everyday grid vocabulary ("transformer", "SVC", "busbar") into the canonical name a tool expects, or when a tool answered "Invalid element type".
 ---
 
@@ -33,7 +33,7 @@ the network object can return as a table is available — including `branch`,
 `boundary_line`, `selected_loading_limits`, `voltage_angle_limits`,
 `ratio_tap_changer`, `phase_tap_changer` and the `dc_*` tables.
 
-Use `get_online_resource(class_object='network')` (see the `remote-resource`
+Use `get_online_resource(class_object='network')` (see the `pypowsybl-remote-resource`
 skill) to list the getters of the pypowsybl version actually running, and hence
 the element types it supports.
 

@@ -74,11 +74,12 @@ DERIVED_METRICS = (
     "unrated_sides",
 )
 
-# Raw per-terminal / bus state columns a load flow writes (currents, flows, bus
-# voltages). A condition or order_by referencing any of these — or a DERIVED_METRIC
+# Raw state columns a load flow writes (currents, flows, voltages, solved positions,
+# area interchanges). A condition or order_by referencing any of these — or a DERIVED_METRIC
 # above, which is computed from them — depends on a solved state, so a pure read
 # such as get_network_element_data cannot trust it without a fresh solve.
 LOADFLOW_STATE_COLUMNS = (
+    "i",
     "i1",
     "i2",
     "i3",
@@ -90,8 +91,15 @@ LOADFLOW_STATE_COLUMNS = (
     "q1",
     "q2",
     "q3",
+    "v",
+    "angle",
     "v_mag",
     "v_angle",
+    "solved_tap_position",
+    "solved_section_count",
+    "interchange",
+    "ac_interchange",
+    "dc_interchange",
 )
 
 # The full set of fields whose value is only meaningful after a load flow.
@@ -378,7 +386,7 @@ def _voltage_level_to_substation(network):
     return pd.Series(dtype=object)
 
 
-def _converter_station_voltage_levels(network):
+def converter_station_voltage_levels(network):
     """Map each converter station id -> its voltage_level_id (VSC and LCC)."""
     vl_by_station = {}
     for getter in ("get_vsc_converter_stations", "get_lcc_converter_stations"):
@@ -391,6 +399,14 @@ def _converter_station_voltage_levels(network):
     return vl_by_station
 
 
+def _boundary_line_voltage_levels(network):
+    """Map each boundary line id -> its voltage_level_id."""
+    lines = network.get_boundary_lines()
+    if isinstance(lines, pd.DataFrame) and "voltage_level_id" in lines.columns:
+        return lines["voltage_level_id"].to_dict()
+    return {}
+
+
 def attach_substation_geotags(elements_df, network, element_type):
     """Attach country/regionCvg to each element via the voltage-level hop.
 
@@ -400,12 +416,26 @@ def attach_substation_geotags(elements_df, network, element_type):
       - two-sided branches (line, two_windings_transformer): country1/country2,
         regionCvg1/regionCvg2 (an interconnector spans two countries);
       - hvdc_line: per side, via its converter stations' voltage levels;
-      - substation: skipped (the columns are already on the table).
+      - tie_line: per side, via its boundary lines' voltage levels;
+      - substation: its own; regionCvg is a property, which the default columns
+        of get_substations() leave out;
+      - voltage_level: those of its substation.
     """
-    if elements_df is None or elements_df.empty or element_type == "substation":
+    if elements_df is None or elements_df.empty:
         return elements_df
 
     geotags = _substation_geotags(network)
+    if element_type in ("substation", "voltage_level"):
+        out = elements_df.copy()
+        if element_type == "substation":
+            substations = out.index.to_series()
+        else:
+            substations = out.get("substation_id")
+        if substations is not None:
+            for tag in _GEOTAG_COLUMNS:
+                out[tag] = substations.map(geotags[tag])
+        return out
+
     vl_to_sub = _voltage_level_to_substation(network)
 
     def tags_for(vl_series):
@@ -414,14 +444,18 @@ def attach_substation_geotags(elements_df, network, element_type):
 
     out = elements_df.copy()
 
-    if element_type == "hvdc_line":
-        vl_by_station = _converter_station_voltage_levels(network)
-        for end, col in (
-            ("1", "converter_station1_id"),
-            ("2", "converter_station2_id"),
-        ):
+    if element_type in ("hvdc_line", "tie_line"):
+        # Neither carries its voltage levels: they are those of its two ends.
+        if element_type == "hvdc_line":
+            end_prefix = "converter_station"
+            vl_by_end = converter_station_voltage_levels(network)
+        else:
+            end_prefix = "boundary_line"
+            vl_by_end = _boundary_line_voltage_levels(network)
+        for end in ("1", "2"):
+            col = f"{end_prefix}{end}_id"
             if col in out.columns:
-                tags = tags_for(out[col].map(vl_by_station))
+                tags = tags_for(out[col].map(vl_by_end))
                 for tag in _GEOTAG_COLUMNS:
                     out[f"{tag}{end}"] = tags[tag]
         return out
@@ -1368,6 +1402,8 @@ def _parse_order_by(order_by, conditions):
 def apply_element_filter(df, *, element_type, conditions, order_by=None):
     """Keep the rows matching ``conditions``, then sort the result.
 
+    Without conditions (None), every row is kept and ``order_by`` must name a field.
+
     ``conditions`` is a leaf ``{field, op, value|ref}``, a flat list (implicit
     AND), or an ``{"all"|"any": [...]}`` group; a JSON string is accepted and
     parsed (LLM callers often stringify). Rows whose operands are NaN are dropped
@@ -1380,7 +1416,12 @@ def apply_element_filter(df, *, element_type, conditions, order_by=None):
         except (ValueError, TypeError) as exc:
             raise FilterError(f"conditions is not valid JSON: {exc}")
 
-    if conditions is None or (isinstance(conditions, (list, dict)) and not conditions):
+    if conditions is None and order_by is not None:
+        if not _parse_order_by(order_by, None)[0]:
+            raise FilterError("order_by must name a field when there are no conditions")
+    elif conditions is None or (
+        isinstance(conditions, (list, dict)) and not conditions
+    ):
         raise FilterError("conditions is required")
 
     total_leaves = _validate_conditions_size(conditions)
@@ -1389,7 +1430,10 @@ def apply_element_filter(df, *, element_type, conditions, order_by=None):
             f"too many conditions ({total_leaves}; max {_MAX_CONDITION_LEAVES})"
         )
 
-    mask = _eval_node(df, conditions, element_type)
+    if conditions is None:
+        mask = pd.Series(True, index=df.index)
+    else:
+        mask = _eval_node(df, conditions, element_type)
     result = df[mask].copy()
 
     # Re-attach referenced derived metrics so the client sees them in the output

@@ -96,7 +96,7 @@ name and `MCP_DISABLED_PLUGINS` turns them off like any other.
 
 | Plugin                                          | Entry point      | Provides                                                                  |
 |-------------------------------------------------|------------------|---------------------------------------------------------------------------|
-| [`grid_extension`](grid_extension.md)           | `grid_extension` | Element creation and removal (`describe_element_creation`, `create_network_element(s)`, `remove_network_elements`), the `grid-extension` skill and `/admin/creation-coverage`. |
+| [`grid_extension`](grid_extension.md)           | `grid_extension` | Element creation and removal (`describe_element_creation`, `create_network_element(s)`, `remove_network_elements`), the `pypowsybl-grid-extension` skill and `/admin/creation-coverage`. |
 
 **Active by default**: installing the server installs them, and it loads them at startup. A deployment that never
 builds equipment — a real-time study, say — turns the grid extension off with `MCP_DISABLED_PLUGINS=grid_extension`.
@@ -126,7 +126,7 @@ your-plugin-package/
 
 Subclass `PyPowsyblTool` and write one `async` method per tool. Its type hints and docstring *are* the tool's schema and
 description for the LLM - there's nothing else to declare. The server runs on version 2 of the MCP Python SDK
-(`mcp>=2,<3`), where `FastMCP` was renamed `MCPServer`: import `Context` and `MCPServer` from `mcp.server.mcpserver`.
+(`mcp[skills]==2.4.0`), where `FastMCP` was renamed `MCPServer`: import `Context` and `MCPServer` from `mcp.server.mcpserver`.
 
 ```python
 # your_plugin_package/tools.py
@@ -213,6 +213,13 @@ def register_plugin_resources(mcp: MCPServer, pypowsybl_proxies: TTLCache) -> No
         )
     )
 ```
+
+To publish a [skill](../README.md#skills-and-server-instructions) (a `<name>/SKILL.md` directory) the way the host
+does, through the MCP Skills extension and as a prompt, call `SKILLS.publish(mcp, SKILL_DIR)` in the same function, with
+`from pypowsybl_mcp.utils.skills import SKILLS`.
+
+The skill files are checked strictly: the frontmatter must be valid YAML, so quote a description that contains `: `, and
+a skill directory must not contain symbolic links. An invalid skill is reported in the log and not published.
 
 ##### 4. Declare your entry points
 

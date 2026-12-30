@@ -21,7 +21,7 @@ Keying on the enum name rather than the getter name gives us three things:
   so the same string drives both the dataframe getter and enum-based APIs such
   as ``Network.get_elements_ids`` -- no second hand-maintained lookup.
 * No human-invented names. ``"transformers"`` and ``"svc"`` exist nowhere in
-  pypowsybl; everyday wording is a documentation concern (the ``element-types``
+  pypowsybl; everyday wording is a documentation concern (the ``pypowsybl-element-types``
   skill) and unknown names come back with a "did you mean" hint (see
   :func:`element_type_hint`).
 * Exhaustiveness that follows the installed pypowsybl version: element types
